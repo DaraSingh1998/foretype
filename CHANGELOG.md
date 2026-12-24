@@ -5,6 +5,8 @@ the release notes are taken from it.
 
 ## Unreleased
 
+## 0.1.14 (2026-12-24)
+
 ### Gemma 4 E2B recommended for Hindi and Hinglish (2026-12-24)
 - On Macs with 16 GB or more, setup, the Model menu and Settings ▸ Model now recommend Gemma
   4 E2B when Hindi is among your Mac's preferred languages or enabled keyboards, and setup and
