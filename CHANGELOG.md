@@ -5,6 +5,15 @@ the release notes are taken from it.
 
 ## Unreleased
 
+### Gemma 4 E2B recommended for Hindi and Hinglish (2026-12-24)
+- On Macs with 16 GB or more, setup, the Model menu and Settings ▸ Model now recommend Gemma
+  4 E2B when Hindi is among your Mac's preferred languages or enabled keyboards, and setup and
+  Settings say why. Foretype looks only at those two lists, never at what you write.
+- Gemma 4 E2B is marked "Best for Hindi and Hinglish" for everyone, since writing Hinglish on
+  an English keyboard gives no such sign.
+- Nothing is downloaded or switched by itself: the model you use stays until you choose
+  another. Below 16 GB the recommendation is unchanged.
+
 ## 0.1.13 (2026-10-31)
 
 ### Ghost text after a long time running (2026-10-31)

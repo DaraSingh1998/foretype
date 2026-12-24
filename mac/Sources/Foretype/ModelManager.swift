@@ -12,9 +12,32 @@ struct ModelInfo: Decodable, Equatable {
     let bytes: Int64
     let min_ram_gb: Int
     let license: String
+    /// Languages (primary subtags) the model is the best choice for.
+    let best_for: [String]
+    /// The model to offer this user.
     let recommended: Bool
+    /// The language that made it the recommended one; nil when memory alone decided.
+    let recommended_for: String?
+    /// The pick by memory alone.
+    let memory_pick: Bool
 
     var sizeText: String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+
+    /// Shown with the model to everyone: people who write Hinglish on an English keyboard give
+    /// macOS no sign of it.
+    var bestForNote: String? { best_for.contains("hi") ? L("Best for Hindi and Hinglish") : nil }
+
+    /// Settings: the note, and why it is the recommended model when a language decided it.
+    var note: String? {
+        recommended_for == "hi" ? L("Best for Hindi and Hinglish \u{00B7} Hindi is among your languages or keyboards") : bestForNote
+    }
+
+    /// Setup: why this model is offered, when a language decided it.
+    var recommendationReason: String? {
+        recommended_for == "hi"
+            ? L("Recommended because Hindi is among your languages or keyboards: it is the best model for Hindi and Hinglish. Smaller models are in Settings \u{25B8} Model.")
+            : nil
+    }
 }
 
 /// Downloads models from the shared catalog (core/models), verifies them against the pinned
@@ -65,9 +88,12 @@ final class ModelManager: NSObject, URLSessionDownloadDelegate {
     /// FORETYPE_MODEL_BASE_URL replaces the download host (tests use a local server).
     private static let baseOverride = ProcessInfo.processInfo.environment["FORETYPE_MODEL_BASE_URL"]
 
-    override init() {
+    /// The settings self-test passes its own memory size and languages, and leaves paused
+    /// downloads where they are (restoring moves their files into this process's hands).
+    init(ramGB: Int = ModelManager.ramGB, languages: [String] = WritingLanguages.current(), restoresPaused: Bool = true) {
         var list: [ModelInfo] = []
-        if let raw = ft_model_catalog(UInt32(ModelManager.ramGB)) {
+        let tags = (try? JSONEncoder().encode(languages)).map { String(decoding: $0, as: UTF8.self) }
+        if let raw = ft_model_catalog(UInt32(ramGB), tags) {
             list = (try? JSONDecoder().decode([ModelInfo].self, from: Data(String(cString: raw).utf8))) ?? []
             ft_string_free(raw)
         }
@@ -75,10 +101,15 @@ final class ModelManager: NSObject, URLSessionDownloadDelegate {
         super.init()
         session = URLSession(configuration: .default, delegate: self, delegateQueue: OperationQueue.main)
         for m in catalog { states[m.id] = isInstalled(m) ? .installed : .notInstalled }
-        restorePaused()
+        if restoresPaused { restorePaused() }
     }
 
+    /// The model to offer (memory, then the user's languages). Only a click downloads it.
     var recommended: ModelInfo? { catalog.first { $0.recommended } ?? catalog.first }
+
+    /// The file `ModelLocator` prefers when no model was chosen: the pick by memory alone, so
+    /// adding a Hindi keyboard never changes the model in use.
+    var fallbackFile: String? { catalog.first { $0.memory_pick }?.file }
 
     func path(_ m: ModelInfo) -> String { ModelManager.dir.appendingPathComponent(m.file).path }
 

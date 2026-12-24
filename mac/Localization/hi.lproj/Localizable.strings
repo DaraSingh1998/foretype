@@ -157,6 +157,7 @@
 "Reads text near the field, such as the message you are answering, for better suggestions. Images are never stored." = "बेहतर सुझावों के लिए फ़ील्ड के आसपास का टेक्स्ट पढ़ता है, जैसे वह संदेश जिसका आप जवाब दे रहे हैं। इमेज कभी सहेजी नहीं जातीं।";
 "Language model" = "भाषा मॉडल";
 "%1$@, %2$@. %3$@, downloaded from Hugging Face and checked against a pinned SHA-256." = "%1$@, %2$@। %3$@ लाइसेंस। Hugging Face से डाउनलोड होता है और एक तय SHA-256 से जाँचा जाता है।";
+"Recommended because Hindi is among your languages or keyboards: it is the best model for Hindi and Hinglish. Smaller models are in Settings ▸ Model." = "अनुशंसित, क्योंकि हिन्दी आपकी भाषाओं या कीबोर्ड में है: हिन्दी और हिंग्लिश के लिए यह सबसे अच्छा मॉडल है। छोटे मॉडल सेटिंग ▸ मॉडल में हैं।";
 "No model in the catalog for this Mac." = "कैटलॉग में इस Mac के लिए कोई मॉडल नहीं है।";
 "Open Settings" = "सेटिंग खोलें";
 "Allow" = "अनुमति दें";
@@ -314,6 +315,8 @@
 /* Settings ▸ Model: %1$@ percent, %2$@ download size, %3$@ bytes kept */
 "Built-in models" = "बिल्टइन मॉडल";
 "recommended" = "अनुशंसित";
+"Best for Hindi and Hinglish" = "हिन्दी और हिंग्लिश के लिए सबसे अच्छा";
+"Best for Hindi and Hinglish · Hindi is among your languages or keyboards" = "हिन्दी और हिंग्लिश के लिए सबसे अच्छा · हिन्दी आपकी भाषाओं या कीबोर्ड में है";
 "incomplete download" = "अधूरा डाउनलोड";
 "not in the catalog" = "कैटलॉग में नहीं";
 "%@ on disk" = "डिस्क पर %@";

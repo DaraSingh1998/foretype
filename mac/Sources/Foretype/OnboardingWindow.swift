@@ -99,6 +99,10 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         progress.widthAnchor.constraint(equalToConstant: 300).isActive = true
 
         let rec = models.recommended
+        let modelText = rec.map { m in
+            [L("%1$@, %2$@. %3$@, downloaded from Hugging Face and checked against a pinned SHA-256.", m.name, m.sizeText, m.license),
+             m.recommendationReason].compactMap { $0 }.joined(separator: "\n")
+        } ?? L("No model in the catalog for this Mac.")
         let intro = NSTextField(wrappingLabelWithString:
             L("Foretype suggests your next words in any app and runs entirely on this Mac. Nothing you type is sent anywhere."))
         let rows: [NSView] = [
@@ -108,9 +112,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
                 status: axStatus, button: axButton, extra: axHint),
             row(L("Screen Recording (optional)"), L("Reads text near the field, such as the message you are answering, for better suggestions. Images are never stored."),
                 status: screenStatus, button: screenButton, extra: screenHint),
-            row(L("Language model"),
-                rec.map { L("%1$@, %2$@. %3$@, downloaded from Hugging Face and checked against a pinned SHA-256.", $0.name, $0.sizeText, $0.license) }
-                    ?? L("No model in the catalog for this Mac."), status: modelStatus, button: modelButton, extra: progress),
+            row(L("Language model"), modelText, status: modelStatus, button: modelButton, extra: progress),
             row(L("Text from other apps (optional)"),
                 L("Suggestions can also use what other windows show, such as a document beside the email you are writing. Kept in memory only, never sent anywhere. Off until you turn it on in Settings \u{25B8} Context."),
                 status: otherAppsStatus, button: otherAppsButton),
@@ -147,7 +149,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private var modelReady: Bool {
-        settings.backend != "local" || ModelLocator.find(settings: settings, recommendedFile: models.recommended?.file) != nil
+        settings.backend != "local" || ModelLocator.find(settings: settings, fallbackFile: models.fallbackFile) != nil
     }
 
     /// Also called by the model manager's progress callbacks.
@@ -209,7 +211,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
                 modelButton.isEnabled = true
                 progress.isHidden = true
             case .notInstalled:
-                let other = ModelLocator.find(settings: settings, recommendedFile: rec.file)
+                let other = ModelLocator.find(settings: settings, fallbackFile: models.fallbackFile)
                 modelStatus.stringValue = other.map { "\u{2713} " + L("Using %@", URL(fileURLWithPath: $0).lastPathComponent) } ?? L("Not downloaded")
                 modelStatus.textColor = other == nil ? .secondaryLabelColor : .systemGreen
                 modelButton.title = L("Download")

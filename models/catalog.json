@@ -1,5 +1,5 @@
 {
-  "comment": "Models Foretype can download. Base (non-instruct) models used as plain text continuers. Dense, sliding-window (Gemma 4) and hybrid models all roll back (KV snapshots, 2026-10-19). sha256 and sizes verified when added (Qwen3: Phase 0 spike, 2026-10-18; Gemma 4: 2026-10-20). Tiers: the app recommends 'light' below 12 GB of RAM and 'default' otherwise; 'quality' is opt-in (slower: p50 109 ms for Gemma 4 E2B, 150 ms for Qwen3 4B, 4 words on an M3 Pro).",
+  "comment": "Models Foretype can download. Base (non-instruct) models used as plain text continuers. Dense, sliding-window (Gemma 4) and hybrid models all roll back (KV snapshots, 2026-10-19). sha256 and sizes verified when added (Qwen3: Phase 0 spike, 2026-10-18; Gemma 4: 2026-10-20). Tiers: the app recommends 'light' below 12 GB of RAM and 'default' otherwise; 'quality' is opt-in, except that a model whose 'best_for' names one of the user's languages (primary subtag) is recommended to them instead, where 'min_ram_gb' allows ('hi' covers Hinglish, docs/MEASUREMENTS.md) (slower: p50 109 ms for Gemma 4 E2B, 150 ms for Qwen3 4B, 4 words on an M3 Pro).",
   "models": [
     {
       "id": "qwen3-0.6b-base-q8",
@@ -43,6 +43,7 @@
       "sha256": "389c868898bffed97fd178646f88562cafecc6f60983a636bac53b131fd068a2",
       "bytes": 3427861984,
       "min_ram_gb": 16,
+      "best_for": ["hi"],
       "license": "Apache-2.0"
     }
   ]

@@ -141,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     }
 
     private var modelReady: Bool {
-        settings.backend != "local" || ModelLocator.find(settings: settings, recommendedFile: models.recommended?.file) != nil
+        settings.backend != "local" || ModelLocator.find(settings: settings, fallbackFile: models.fallbackFile) != nil
     }
 
     private func showOnboarding() {
@@ -186,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         var config: [String: Any] = ["settings": Controller.coreSettings(settings, paused: pause.isPaused, saveEnergy: saveEnergy)]
         var label: String
         if settings.backend == "local" {
-            guard let model = ModelLocator.find(settings: settings, recommendedFile: models.recommended?.file) else {
+            guard let model = ModelLocator.find(settings: settings, fallbackFile: models.fallbackFile) else {
                 engineState = "error"
                 engineDetail = L("No model yet: open Setup\u{2026} to download one")
                 showOnboarding()
@@ -636,7 +636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     /// disk usage, server.
     private func modelMenu() -> NSMenu {
         let mm = NSMenu()
-        let active = settings.backend == "local" ? ModelLocator.find(settings: settings, recommendedFile: models.recommended?.file) : nil
+        let active = settings.backend == "local" ? ModelLocator.find(settings: settings, fallbackFile: models.fallbackFile) : nil
         let files = models.localFiles()
         for m in models.catalog {
             let name = m.recommended ? L("%@ (recommended)", m.name) : m.name
@@ -654,6 +654,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
             item.target = self
             item.representedObject = m.id
             item.state = active == models.path(m) ? .on : .off
+            if let note = m.bestForNote {
+                if #available(macOS 14.4, *) { item.subtitle = note } else { item.toolTip = note }
+            }
             mm.addItem(item)
         }
         // GGUFs that aren't (complete) catalog models: ModelLocator may pick one, so they can
@@ -1259,7 +1262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     func isModelInUse(_ path: String) -> Bool {
         guard settings.backend == "local" else { return false }
         let p = URL(fileURLWithPath: path).standardizedFileURL.path
-        let candidates = [loadedModelPath, ModelLocator.find(settings: settings, recommendedFile: models.recommended?.file)]
+        let candidates = [loadedModelPath, ModelLocator.find(settings: settings, fallbackFile: models.fallbackFile)]
         return candidates.contains { $0.map { URL(fileURLWithPath: $0).standardizedFileURL.path == p } ?? false }
     }
 

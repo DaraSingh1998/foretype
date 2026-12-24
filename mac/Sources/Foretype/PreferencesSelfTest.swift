@@ -7,7 +7,8 @@ import AppKit
 /// that stays clear of the menu bar and the Dock, on a display above the main one too, and
 /// the toolbar shows every tab. The Context pane is checked in each state of "Use text from
 /// other apps", Personalization with website notes, and the setup and Custom Instructions
-/// windows must fit too. With DIR, writes each pane as
+/// windows must fit too. The model recommendation is checked for made-up memory sizes and
+/// languages, in Settings and in setup. With DIR, writes each pane as
 /// DIR/<n>-<pane>-light.png and -dark.png (and setup.png). Run the bundled binary with
 /// `-AppleLanguages '(hi)'` to check Hindi.
 enum PreferencesSelfTest {
@@ -244,8 +245,62 @@ enum PreferencesSelfTest {
                 }
             }
         }
+        // The recommended model by memory and languages: what Settings and setup say about it,
+        // and that both still fit. The fallback never follows the languages.
+        check(WritingLanguages.merge(preferred: ["en-IN", "hi-IN"], inputSources: [["en", "acf"], [], ["hi", "asa"], ["en"]])
+              == ["en-IN", "hi-IN", "en", "hi"], "WritingLanguages.merge")
+        check(WritingLanguages.merge(preferred: ["en"], inputSources: [["", "acf", "hi"]]) == ["en"],
+              "WritingLanguages.merge: Unicode Hex Input is not a Hindi keyboard")
+        print("languages of this Mac: \(WritingLanguages.current().joined(separator: ", "))")
+        let (gemma, qwen, small) = ("gemma-4-e2b-q4km", "qwen3-1.7b-base-q4km", "qwen3-0.6b-base-q8")
+        let bestFor = L("Best for Hindi and Hinglish")
+        let because = L("Best for Hindi and Hinglish \u{00B7} Hindi is among your languages or keyboards")
+        for (name, ram, languages, expected, fallback, note) in [
+            ("english-16GB", 16, ["en-IN"], qwen, qwen, bestFor), ("hindi-16GB", 16, ["en-IN", "hi-IN"], gemma, qwen, because),
+            ("hinglish-keyboard-32GB", 32, ["en", "hi-Latn"], gemma, qwen, because), ("hindi-12GB", 12, ["hi-IN"], qwen, qwen, nil),
+            ("hindi-8GB", 8, ["hi-IN"], small, small, nil),
+        ] as [(String, Int, [String], String, String, String?)] {
+            let models = ModelManager(ramGB: ram, languages: languages, restoresPaused: false)
+            check(models.recommended?.id == expected, "\(name): recommends \(models.recommended?.id ?? "nothing"), not \(expected)")
+            check(models.fallbackFile == models.catalog.first { $0.id == fallback }?.file, "\(name): fallback \(models.fallbackFile ?? "none")")
+            host.models = models
+            guard let i = prefs.panes.firstIndex(where: { $0 is ModelPane }) else { break }
+            prefs.panes[i].refresh()
+            tabs.selectedTabViewItemIndex = i
+            tabs.fit(animated: false)
+            let shown = labels(prefs.panes[i].view)
+            check(shown.filter { $0.stringValue == L("recommended") }.count == 1, "\(name): not one model marked recommended")
+            let notes = shown.filter { $0.stringValue.hasPrefix(bestFor) }
+            check(notes.map(\.stringValue) == (note.map { [$0] } ?? []), "\(name): notes \(notes.map(\.stringValue))")
+            for n in notes { check(n.frame.width + 0.5 >= n.fittingSize.width, "\(name): note cut off at \(n.frame.width) of \(n.fittingSize.width) pt") }
+            check(inside(screen), "\(name): window \(window.frame) outside the Air's screen")
+
+            let setup = OnboardingWindowController(models: models, settings: host.settings)
+            guard let c = setup.window?.contentView else { continue }
+            c.layoutSubtreeIfNeeded()
+            let reason = models.recommended?.recommendationReason
+            check((reason != nil) == (expected == gemma), "\(name): setup's reason \(reason ?? "none")")
+            check(reason.map { r in labels(c).contains { $0.stringValue.hasSuffix("\n" + r) } } ?? true, "\(name): setup doesn't show its reason")
+            let h = c.fittingSize.height
+            print(String(format: "%@: %@, Model %.0f pt, setup %.0f pt", name, models.recommended?.name ?? "-", prefs.panes[i].contentHeight, h))
+            check(h <= air13.height - chrome && c.frame.height + 0.5 >= h, "\(name): setup needs \(h) pt, has \(c.frame.height)")
+            if let dir {
+                c.setFrameSize(NSSize(width: c.frame.width, height: h))
+                for (what, png) in [("model", prefs.panes[i].png(dark: false)), ("setup", PreferencesPane.png(of: c, dark: false))] {
+                    let path = "\(dir)/\(what)-\(name).png"
+                    check((try? png?.write(to: URL(fileURLWithPath: path))) != nil, "writing \(path)")
+                }
+            }
+        }
+
         print(failures == 0 ? "settings self-test passed" : "settings self-test: \(failures) failed")
         return failures == 0
+    }
+
+    /// Every text label under `v` that isn't hidden.
+    private static func labels(_ v: NSView) -> [NSTextField] {
+        if v.isHidden { return [] }
+        return ((v as? NSTextField).map { [$0] } ?? []) + v.subviews.flatMap(labels)
     }
 }
 
@@ -258,7 +313,7 @@ private final class StandInHost: PreferencesHost {
         s.keychain = Keychain(backend: KeychainSelfTest.Memory())
         return s
     }()
-    let models = ModelManager()
+    var models = ModelManager(restoresPaused: false)
     let stats = UsageStats(storage: .init(load: { nil }, save: { _ in }))
     let pause: PauseState
     private let suite = "dev.foretype.settings-selftest.\(ProcessInfo.processInfo.processIdentifier)"

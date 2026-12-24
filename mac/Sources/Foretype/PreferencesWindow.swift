@@ -1289,6 +1289,7 @@ final class ModelPane: PreferencesPane, NSTextFieldDelegate {
         for m in models.catalog {
             let path = models.path(m)
             var e = ModelRow.Entry(key: "m:\(m.id)", title: m.name, badge: m.recommended ? L("recommended") : "")
+            e.note = m.note ?? ""
             switch models.states[m.id] ?? .notInstalled {
             case .installed:
                 let inUse = host.isModelInUse(path)
@@ -1364,6 +1365,8 @@ private final class ModelRow: NSStackView {
         let key: String
         let title: String
         let badge: String
+        /// What the model is best for; empty shows no line.
+        var note = ""
         var detail = ""
         var inUse = false
         var failed = false
@@ -1382,6 +1385,7 @@ private final class ModelRow: NSStackView {
 
     private let title = NSTextField(labelWithString: "")
     private let badge = NSTextField(labelWithString: "")
+    private let note = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
     private let primary = ActionButton.make("") {}
@@ -1391,15 +1395,17 @@ private final class ModelRow: NSStackView {
         super.init(frame: .zero)
         badge.font = .systemFont(ofSize: 10)
         badge.textColor = .tertiaryLabelColor
-        detail.font = .systemFont(ofSize: 11)
-        detail.lineBreakMode = .byTruncatingTail
+        for l in [note, detail] {
+            l.font = .systemFont(ofSize: 11)
+            l.lineBreakMode = .byTruncatingTail
+        }
         bar.style = .bar
         bar.controlSize = .small
         bar.minValue = 0
         bar.maxValue = 1
         bar.widthAnchor.constraint(equalToConstant: 220).isActive = true
         for b in [primary, secondary] { b.controlSize = .small }
-        let names = NSStackView(views: [PreferencesPane.hstack([title, badge], spacing: 6), detail, bar])
+        let names = NSStackView(views: [PreferencesPane.hstack([title, badge], spacing: 6), note, detail, bar])
         names.orientation = .vertical
         names.alignment = .leading
         names.spacing = 2
@@ -1420,6 +1426,8 @@ private final class ModelRow: NSStackView {
         title.font = e.inUse ? .boldSystemFont(ofSize: 13) : .systemFont(ofSize: 13)
         badge.stringValue = e.badge
         badge.isHidden = e.badge.isEmpty
+        note.stringValue = e.note
+        note.isHidden = e.note.isEmpty
         detail.stringValue = e.detail
         detail.textColor = e.failed ? .systemRed : .secondaryLabelColor
         if let p = e.progress {
