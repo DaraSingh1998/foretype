@@ -157,9 +157,11 @@ are kept for if that changes; the core stays portable.
   first word's probability costs 2 points, and adding up the token splits of that word
   (TabType's fix) changed nothing: no two paths of the beam ever spelled the same first
   word. The beam's low-probability first words are right more often than greedy's because
-  it picks them for the words after, so the gate needs another signal there (the greedy
-  first word's probability, or the phrase's). A model trained for fill-in-the-middle, so mid-line can use the rest of the
-  line (Qwen3's FIM tokens don't work on prose). (Beam search, the typo gate, emoji,
+  it picks them for the words after, so the gate needs another signal there.
+  Greedy's first word alone isn't it, but the likelier of the two mid-word is the best so far
+  (D59, `feat/greedy-gate`, off by default: −0.4 points for 12% fewer wrong ghosts on Gemma 4
+  E2B); left: measure it on Qwen3-1.7B and decide. A model trained for fill-in-the-middle, so
+  mid-line can use the rest of the line (Qwen3's FIM tokens don't work on prose). (Beam search, the typo gate, emoji,
   autocorrect and mid-line landed in `feat/quality`.)
 - **Compatibility**: the compatibility sweep above (Cursor and Windsurf labels,
   LibreOffice, by-eye checks, insertion; Teams is the developer's live chat and Obsidian is

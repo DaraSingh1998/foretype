@@ -81,7 +81,9 @@
 //!   Confidence gate and phrase search (D51; the app's defaults unless set): --gate B[,M]
 //!       shows a greedy suggestion only when its first word is at least B likely after a space
 //!       or punctuation and M likely mid-word (M defaults to B; default 0.15,0.08; --gate 0
-//!       turns it off), --gate-beam gates beam search results too; --beam-first keeps greedy's first word in the beam search;
+//!       turns it off), --gate-beam gates beam search results too, by their own first word,
+//!       --gate-greedy by greedy decoding's (logged as "g") and --gate-either mid-word by the
+//!       likelier of the two; --beam-first keeps greedy's first word in the beam search;
 //!       --rank-sum ranks phrases by total instead of mean log-probability; --extend X cuts
 //!       words after the first that are less than X likely (default 0.05; --extend 0 keeps all). --confidence-log FILE writes one
 //!       JSON line per keystroke showing a model suggestion (its first word's probability, mid-word
@@ -414,9 +416,10 @@ impl Replayer {
             let mut alts: Vec<String> = Vec::new();
             let mut continuation = false;
             let mut first_p: Option<f32> = None;
+            let mut greedy_p: Option<f32> = None;
             loop {
                 match self.rx.recv_timeout(Duration::from_secs(5)) {
-                    Ok(Event::Suggestion { revision, text, source, ms, prefilled, reason, replace, label, alternatives, confidence, .. }) if revision == rev => {
+                    Ok(Event::Suggestion { revision, text, source, ms, prefilled, reason, replace, label, alternatives, confidence, greedy, .. }) if revision == rev => {
                         if source == "pending" {
                             continue;
                         }
@@ -428,6 +431,7 @@ impl Replayer {
                         };
                         if source == "model" {
                             first_p = confidence;
+                            greedy_p = greedy;
                         }
                         *st.sources.entry(key).or_default() += 1;
                         if replace.is_some() {
@@ -471,9 +475,12 @@ impl Replayer {
                 st.words_shown += n;
                 st.words_wrong += n - ok;
                 st.whole_right += usize::from(ok == n);
+                // "right" also counts a word that is only the start of the one coming ("to" for
+                // "tomorrow"); "full" doesn't.
+                let full = right && !(next.ends_with(words::is_word_char) && upcoming[next.len()..].starts_with(words::is_word_char));
                 if let (Some(log), Some(p)) = (self.confidence_log.as_mut(), first_p) {
                     use std::io::Write;
-                    let line = serde_json::json!({ "p": p, "mid": at == 0, "right": right, "words": n, "ok": ok });
+                    let line = serde_json::json!({ "at": typed.len(), "p": p, "g": greedy_p, "full": full, "mid": at == 0, "right": right, "words": n, "ok": ok });
                     writeln!(log, "{line}").expect("write confidence log");
                 }
             }
@@ -1274,6 +1281,8 @@ fn main() {
         min_confidence: gate.first().copied().unwrap_or(d.min_confidence),
         min_confidence_mid_word: gate.get(1).or(gate.first()).copied().unwrap_or(d.min_confidence_mid_word),
         gate_beam: has("--gate-beam"),
+        gate_beam_greedy: has("--gate-greedy"),
+        gate_beam_either: has("--gate-either"),
         beam_first_word: has("--beam-first"),
         beam_rank_by_sum: has("--rank-sum"),
         phrases: !has("--no-phrases"),

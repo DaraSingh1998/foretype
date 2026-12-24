@@ -126,6 +126,9 @@ pub struct GenOptions {
     /// it (D51; TabType measured that letting the beam change the first word costs next-word
     /// recall, and D28 saw wider beams favour likely phrases over the right next word).
     pub beam_first_word: bool,
+    /// The beam search also follows greedy decoding's first word and reports how likely it is
+    /// (`Completion::greedy`), to judge the phrase by; what it finds doesn't change.
+    pub greedy_judge: bool,
     /// Finished phrases compete by their total log-probability instead of the mean per token.
     pub rank_by_sum: bool,
     /// Words after the first stay only while each is at least this likely given the words
@@ -143,6 +146,7 @@ impl Default for GenOptions {
             beam_width: 1,
             alternatives: false,
             beam_first_word: false,
+            greedy_judge: false,
             rank_by_sum: false,
             extend_min: 0.0,
         }
@@ -162,6 +166,29 @@ struct Beam {
     score: f32,
     seq: i32,
     words: WordTrack,
+}
+
+/// Greedy decoding's first word, followed beside a beam search (`GenOptions::greedy_judge`).
+/// While its tokens are also a live beam it reads that beam's logits and costs nothing; once
+/// the search lets that beam go it is decoded in a sequence of its own.
+struct Judge {
+    tokens: Vec<LlamaToken>,
+    out: Vec<u8>,
+    words: WordTrack,
+    /// The beam with the same tokens; None once it has its own sequence.
+    beam: Option<usize>,
+    /// The first word goes on.
+    live: bool,
+    /// Greedy decoding would show something.
+    shows: bool,
+}
+
+impl Judge {
+    /// The first word's probability as greedy decoding reports it, 0 when greedy decoding
+    /// would show nothing. An upper bound if the search ended before the word did.
+    fn confidence(&self) -> f32 {
+        if self.shows { self.words.confidence() } else { 0.0 }
+    }
 }
 
 /// Average log-probability per token: compares phrases of different lengths fairly.
@@ -351,6 +378,10 @@ pub struct Completion {
     /// backends that report no probabilities. The confidence gate compares it with
     /// `Settings::min_confidence`.
     pub confidence: Option<f32>,
+    /// With `GenOptions::greedy_judge` and a beam search: how likely greedy decoding's first
+    /// word is (`confidence` as greedy decoding would have reported it), 0 when greedy
+    /// decoding would have shown nothing.
+    pub greedy: Option<f32>,
     /// The phrase came from a beam search, whose first-word probability can understate the
     /// word's (another split of it into tokens may win), so the gate leaves it alone (D51).
     pub beam: bool,
@@ -1221,14 +1252,29 @@ impl Engine {
         ends(best) && ends(id)
     }
 
+    /// Adds greedy decoding's next token to the judge, unless its first word is over.
+    fn advance(&self, judge: &mut Judge, fragment: &[u8], opts: &GenOptions, tok: LlamaToken, lp: f32, healed: f32) {
+        let id = tok.0 as usize;
+        if let Some((_, keep)) = self.stop_before(id, &judge.out, fragment, opts) {
+            judge.live = false;
+            judge.shows |= judge.out.len() + keep > fragment.len();
+            return;
+        }
+        judge.words.push(&judge.out, fragment.len(), &self.pieces[id], lp, healed);
+        judge.live = !judge.words.first_done;
+        judge.tokens.push(tok);
+        judge.out.extend_from_slice(&self.pieces[id]);
+        judge.shows |= judge.out.len() > fragment.len();
+    }
+
     /// Phrase beam search (TabType reports Cotypist uses a 9-wide one): keeps the
     /// `beam_width` most likely continuations, decoded together in one batch per step, and
     /// returns the phrase with the best average log-probability (or total, with
     /// `opts.rank_by_sum`). The first word may differ from the greedy one unless
     /// `opts.beam_first_word`. The prompt's sequence is never written, so nothing needs
     /// rolling back. Returns (bytes generated, stop reason, decode steps, alternatives, the
-    /// first word's probability); words after the first that are less likely than
-    /// `opts.extend_min` are cut (stop reason `unlikely`).
+    /// first word's probability, greedy decoding's with `opts.greedy_judge`); words after the
+    /// first that are less likely than `opts.extend_min` are cut (stop reason `unlikely`).
     ///
     /// With `opts.alternatives` the other phrases come back too, best first, each with the
     /// reason it ended: every finished or unfinished phrase but the best, and every beam the
@@ -1242,7 +1288,7 @@ impl Engine {
         opts: &GenOptions,
         cancel: &dyn Fn() -> bool,
         t_gen: Instant,
-    ) -> Result<(Vec<u8>, &'static str, usize, Vec<(Vec<u8>, &'static str)>, f32), GenError> {
+    ) -> Result<(Vec<u8>, &'static str, usize, Vec<(Vec<u8>, &'static str)>, f32, Option<f32>), GenError> {
         let width = opts.beam_width.clamp(1, MAX_BEAMS);
         let fragment = prompt.fragment.as_bytes();
         let max_tokens = opts.max_words * 3 + 8 + fragment.len();
@@ -1259,6 +1305,15 @@ impl Engine {
         let norm = self.log_norm(logits, fragment);
         let healed: Vec<f32> = first.iter().map(|(t, _)| logits[t.0 as usize] - norm).collect();
         let best = first.first().map_or(0, |(t, _)| t.0 as usize);
+        // The judge's own sequence is the last of the second bank, free below the full width.
+        let judge_seq = seq_of(1, MAX_BEAMS - 1);
+        let mut judge = (opts.greedy_judge && width < MAX_BEAMS)
+            .then(|| Judge { tokens: Vec::new(), out: Vec::new(), words: WordTrack::default(), beam: None, live: true, shows: false });
+        if let (Some(j), Some(&(tok, lp)), Some(&h)) = (judge.as_mut(), first.first(), healed.first()) {
+            self.advance(j, fragment, opts, tok, lp, h);
+            // The best child is the first beam (`admits` always takes it).
+            j.beam = Some(0);
+        }
         let mut beams: Vec<Beam> = Vec::new();
         for ((tok, lp), healed) in first.into_iter().zip(healed) {
             let id = tok.0 as usize;
@@ -1298,6 +1353,10 @@ impl Engine {
                 let pos = prompt_len + b.tokens.len() - 1;
                 added = added.and_then(|_| self.batch.add(*b.tokens.last().unwrap(), pos as i32, &[b.seq], true));
             }
+            if let Some(j) = judge.as_ref().filter(|j| j.live && j.beam.is_none()) {
+                let pos = prompt_len + j.tokens.len() - 1;
+                added = added.and_then(|_| self.batch.add(*j.tokens.last().unwrap(), pos as i32, &[judge_seq], true));
+            }
             if let Err(e) = added {
                 break Err(GenError::Failed(format!("batch: {e}")));
             }
@@ -1305,6 +1364,9 @@ impl Engine {
                 break Err(GenError::Failed(format!("decode: {e}")));
             }
             steps += 1;
+            // The beam the judge was on, and the token greedy decoding takes next.
+            let judged_beam = judge.as_ref().filter(|j| j.live).and_then(|j| j.beam);
+            let mut judged: Option<(LlamaToken, f32, f32)> = None;
             // Children of every beam, best first: (beam, token, score, log-probability, the
             // same among the tokens that fit the fragment while the first word goes on).
             let mut children: Vec<(usize, LlamaToken, f32, f32, f32)> = Vec::new();
@@ -1322,10 +1384,24 @@ impl Engine {
                     self.log_norm(logits, if b.out.len() < fragment.len() { &fragment[b.out.len()..] } else { &[] })
                 };
                 let best = kids.first().map_or(0, |(t, _)| t.0 as usize);
+                if judged_beam == Some(i) {
+                    judged = kids.first().map(|&(t, lp)| (t, lp, logits[t.0 as usize] - norm));
+                }
                 for (tok, lp) in kids {
                     if self.admits(opts, &b.words, &b.out, fragment.len(), best, tok.0 as usize) {
                         children.push((i, tok, b.score + lp, lp, logits[tok.0 as usize] - norm));
                     }
+                }
+            }
+            if let Some(j) = judge.as_mut().filter(|j| j.live) {
+                if j.beam.is_none() {
+                    let logits = self.ctx.get_logits_ith(beams.len() as i32);
+                    let norm = self.log_norm(logits, fragment.get(j.out.len()..).unwrap_or(&[]));
+                    judged = self.top_k(logits, &j.out, prompt, opts, 1).first().map(|&(t, lp)| (t, lp, logits[t.0 as usize] - norm));
+                }
+                match judged {
+                    Some((tok, lp, healed)) => self.advance(j, fragment, opts, tok, lp, healed),
+                    None => j.live = false,
                 }
             }
             children.sort_by(|a, b| b.2.total_cmp(&a.2));
@@ -1358,6 +1434,16 @@ impl Engine {
                 out.extend_from_slice(&self.pieces[id]);
                 next.push(Beam { tokens, out, score, seq, words });
             }
+            if let Some(j) = judge.as_mut().filter(|j| j.live) {
+                if let Some(parent) = judged_beam {
+                    j.beam = next.iter().position(|b| b.tokens == j.tokens);
+                    if j.beam.is_none() {
+                        // The search let greedy decoding's word go: follow it separately.
+                        let _ = self.ctx.clear_kv_cache_seq(Some(judge_seq as u32), None, None);
+                        self.ctx.copy_kv_cache_seq(beams[parent].seq, judge_seq, None, None).map_err(|e| GenError::Failed(format!("seq copy: {e}")))?;
+                    }
+                }
+            }
             for (i, b) in beams.iter().enumerate() {
                 if opts.alternatives && !kept[i] && word_end[i] && b.out.len() > fragment.len() {
                     dropped.push((b.out.clone(), b.score, b.tokens.len()));
@@ -1375,6 +1461,9 @@ impl Engine {
                 break Ok(());
             }
         };
+        if judge.is_some() {
+            let _ = self.ctx.clear_kv_cache_seq(Some(judge_seq as u32), None, None);
+        }
         // Unfinished beams compete too (cut to whole words by the caller).
         for b in &beams {
             finished.push((b.out.clone(), b.score, b.tokens.len(), stop, b.words.clone()));
@@ -1385,7 +1474,7 @@ impl Engine {
         let mut pool: Vec<_> = finished.into_iter().filter(|f| f.0.len() >= fragment.len()).collect();
         let best = pool.iter().enumerate().max_by(|(_, a), (_, b)| rank(a.1, a.2).total_cmp(&rank(b.1, b.2))).map(|(i, _)| i);
         let Some(best) = best else {
-            return Ok((Vec::new(), "noCandidate", steps, Vec::new(), 1.0));
+            return Ok((Vec::new(), "noCandidate", steps, Vec::new(), 1.0, None));
         };
         let (mut out, _, _, mut reason, words) = pool.swap_remove(best);
         if let Some(at) = words.cut(opts.extend_min) {
@@ -1399,7 +1488,7 @@ impl Engine {
             pool.sort_by(|a, b| rank(b.1, b.2).total_cmp(&rank(a.1, a.2)));
             others = pool.into_iter().map(|(o, _, _, r, _)| (o, r)).collect();
         }
-        Ok((out, reason, steps, others, words.confidence()))
+        Ok((out, reason, steps, others, words.confidence(), judge.as_ref().map(Judge::confidence)))
     }
 
     pub fn complete(
@@ -1440,15 +1529,17 @@ impl Engine {
         let mut others: Vec<(Vec<u8>, &'static str)> = Vec::new();
         let mut words = WordTrack::default();
         let mut confidence = 1.0;
+        let mut greedy = None;
         let beam = opts.beam_width > 1 && self.beams;
         let result = if beam {
             // Beams live in their own sequences: the cache still holds exactly the prompt.
-            self.beam_search(prompt, tokens.len(), opts, cancel, t_gen).map(|(o, s, n, a, c)| {
+            self.beam_search(prompt, tokens.len(), opts, cancel, t_gen).map(|(o, s, n, a, c, g)| {
                 out = o;
                 stop = s;
                 generated = n;
                 others = a;
                 confidence = c;
+                greedy = g;
             })
         } else {
             loop {
@@ -1544,6 +1635,7 @@ impl Engine {
             stop,
             alternatives,
             confidence: Some(confidence),
+            greedy,
             beam,
         })
     }

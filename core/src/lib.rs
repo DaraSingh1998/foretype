@@ -150,6 +150,13 @@ pub struct Settings {
     /// The gate applies to beam search results too (measurement only: their first-word
     /// probability is a poor guide, and gating them cost 2 points of keystrokes saved).
     pub gate_beam: bool,
+    /// The gate judges beam search results by greedy decoding's first word instead
+    /// (`GenOptions::greedy_judge`, `Completion::greedy`; an experiment, off by default).
+    pub gate_beam_greedy: bool,
+    /// The gate judges a beam search result that finishes a word being typed by the likelier
+    /// of its own first word and greedy decoding's, and one after a space or punctuation by its
+    /// own (an experiment, off by default).
+    pub gate_beam_either: bool,
     /// The beam search keeps greedy decoding's first word (`GenOptions::beam_first_word`).
     pub beam_first_word: bool,
     /// Phrases compete by total log-probability (`GenOptions::rank_by_sum`).
@@ -217,6 +224,8 @@ impl Default for Settings {
             min_confidence: 0.15,
             min_confidence_mid_word: 0.08,
             gate_beam: false,
+            gate_beam_greedy: false,
+            gate_beam_either: false,
             beam_first_word: false,
             beam_rank_by_sum: false,
             extend_min: 0.05,
@@ -316,6 +325,10 @@ pub enum Event {
         /// `policy` hide (reason `lowConfidence`) for one the confidence gate held back.
         #[serde(skip_serializing_if = "Option::is_none")]
         confidence: Option<f32>,
+        /// Greedy decoding's first-word probability beside a beam search's phrase
+        /// (`Settings::gate_beam_greedy`). For ft-replay's log only: not in the FFI's JSON.
+        #[serde(skip)]
+        greedy: Option<f32>,
     },
     /// Engine lifecycle: loading | ready | idle (model unloaded) | paused | error.
     Status { state: &'static str, detail: String },
@@ -749,6 +762,7 @@ impl Core {
             label: None,
             alternatives,
             confidence: None,
+            greedy: None,
         });
     }
 
@@ -767,6 +781,7 @@ impl Core {
             label: Some(label),
             alternatives: Vec::new(),
             confidence: None,
+            greedy: None,
         });
     }
 
@@ -785,6 +800,7 @@ impl Core {
             label: Some(fill.field.key().to_string()),
             alternatives: Vec::new(),
             confidence: None,
+            greedy: None,
         });
     }
 
@@ -1334,6 +1350,7 @@ fn gen_options(settings: &Settings, mid_line: bool) -> GenOptions {
         beam_width: settings.beam_width,
         alternatives: settings.alternatives,
         beam_first_word: settings.beam_first_word,
+        greedy_judge: settings.gate_beam_greedy || settings.gate_beam_either,
         rank_by_sum: settings.beam_rank_by_sum,
         extend_min: settings.extend_min,
     }
@@ -1342,13 +1359,23 @@ fn gen_options(settings: &Settings, mid_line: bool) -> GenOptions {
 /// Whether a model suggestion is likely enough to show (D51): its first word against the
 /// bar for finishing a word being typed, or the one for a word after a space or punctuation.
 /// Backends that report no probability always pass, and so do beam search results unless
-/// `gate_beam`.
+/// `gate_beam_greedy` (judged by greedy decoding's first word), `gate_beam_either` (mid-word by
+/// the likelier of the two) or `gate_beam` (by their own).
 fn confident(settings: &Settings, prompt: &Prompt, c: &engine::Completion) -> bool {
-    if c.beam && !settings.gate_beam {
+    let mid_word = !words::fragment_word(&prompt.fragment).is_empty();
+    let p = if !c.beam {
+        c.confidence
+    } else if settings.gate_beam_greedy {
+        c.greedy
+    } else if settings.gate_beam_either {
+        if mid_word { c.confidence.zip(c.greedy).map(|(own, greedy)| own.max(greedy)) } else { c.confidence }
+    } else if settings.gate_beam {
+        c.confidence
+    } else {
         return true;
-    }
-    let bar = if words::fragment_word(&prompt.fragment).is_empty() { settings.min_confidence } else { settings.min_confidence_mid_word };
-    c.confidence.is_none_or(|p| p >= bar)
+    };
+    let bar = if mid_word { settings.min_confidence_mid_word } else { settings.min_confidence };
+    p.is_none_or(|p| p >= bar)
 }
 
 /// The alternatives a completion offers with its text (D50): none unless they were asked for.
@@ -1656,6 +1683,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                     label: None,
                     alternatives: alts,
                     confidence: None,
+                    greedy: None,
                 });
             }
             JobKind::Complete => {
@@ -1717,6 +1745,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                                 label: None,
                                 alternatives: Vec::new(),
                                 confidence: c.confidence,
+                                greedy: c.greedy,
                             });
                             continue;
                         }
@@ -1738,6 +1767,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                             label: None,
                             alternatives: alts,
                             confidence: c.confidence,
+                            greedy: c.greedy,
                         });
                         // Prefetch what follows the suggestion while the user reads it; any new
                         // request cancels this between decode steps. It keeps the header the
@@ -1790,6 +1820,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                             label: None,
                             alternatives: Vec::new(),
                             confidence: None,
+                            greedy: None,
                         });
                     }
                 }
@@ -2451,6 +2482,21 @@ mod tests {
         assert!(!confident(&s, &mid, &c(Some(0.05), false)));
         assert!(confident(&s, &after, &c(Some(0.01), true)));
         assert!(!confident(&Settings { gate_beam: true, ..s.clone() }, &after, &c(Some(0.01), true)));
+        // Judged by greedy decoding's first word: the phrase's own probability doesn't count.
+        let by_greedy = Settings { gate_beam_greedy: true, ..s.clone() };
+        let judged = |own: f32, greedy: Option<f32>| engine::Completion { greedy, ..c(Some(own), true) };
+        assert!(confident(&by_greedy, &after, &judged(0.01, Some(0.4))));
+        assert!(!confident(&by_greedy, &after, &judged(0.9, Some(0.12))));
+        assert!(confident(&by_greedy, &mid, &judged(0.01, Some(0.12))));
+        assert!(!confident(&by_greedy, &mid, &judged(0.9, Some(0.0))));
+        assert!(confident(&by_greedy, &after, &judged(0.01, None)));
+        assert!(!confident(&by_greedy, &after, &c(Some(0.12), false)));
+        // Judged by either: the likelier one mid-word, the phrase's own after a space.
+        let either = Settings { gate_beam_either: true, ..s.clone() };
+        assert!(confident(&either, &mid, &judged(0.01, Some(0.12))));
+        assert!(confident(&either, &mid, &judged(0.12, Some(0.01))));
+        assert!(!confident(&either, &mid, &judged(0.05, Some(0.05))));
+        assert!(!confident(&either, &after, &judged(0.12, Some(0.9))));
         assert!(confident(&s, &after, &c(None, false)));
         assert!(confident(&Settings { min_confidence: 0.0, ..s }, &after, &c(Some(0.0), false)));
     }

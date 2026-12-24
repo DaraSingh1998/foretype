@@ -1597,3 +1597,51 @@ Report: no suggestions in any app on 0.1.12 until a restart, later narrowed by t
 - Also in that process's log: `NSXPCSpellServerTimeoutException` on `foretype.ax`, at
   21:15:17, swallowed by HIServices. A separate defect; suggestions were not stopped by it.
 
+
+## Greedy decoding's first word as the beam's gate (2026-12-24)
+
+Gemma 4 E2B Q4_K_M, full corpus (53 documents), built-in engine, Metal, 4 words, `--beam 3`,
+bar 0.05, M3 Pro on mains power, one run each. Branch `feat/greedy-gate` (D59). The beam
+search also follows greedy decoding's first word (`GenOptions::greedy_judge`) and the gate
+judges the beam's suggestion by it. Bars are after a word / mid-word.
+
+| Run | Saved | Accepts | Held back | Shown at | Next word right (mid / after) | Wrong per 100 keys | Whole right | Model p50 / p90 |
+|---|---:|---:|---:|---:|---|---:|---:|---:|
+| no gate (mains today), greedy only logged | 43.4% | 2,005 | – | 96.9% | 28.8% (36.2 / 5.7) | 69.0 | 10.4% | 140 / 187 ms |
+| `--gate-greedy`, 0.15 / 0.08 | 42.3% | 1,948 | 910 | 84.6% | 31.4% (38.6 / 7.3) | 58.0 | 11.6% | 139 / 170 ms |
+| `--gate-either`, 0.05 / 0.10 | **43.0%** | 1,980 | 646 | 88.0% | 31.0% (38.7 / 7.1) | **60.7** | 11.2% | 140 / 182 ms |
+| `--gate-beam` (own probability), 0.05 / 0.025 | 42.3% | 1,953 | 739 | 86.9% | 30.7% (38.2 / 7.5) | 60.3 | 11.1% | 139 / 167 ms |
+| D51, for comparison: `--gate-beam`, 0.15 / 0.08 | 41.3% | 1,895 | 1,548 | 76.3% | 33.3% (40.7 / 9.2) | 50.9 | 11.7% | |
+| D51, for comparison: greedy decoding, gate 0.15 / 0.08 | 42.5% | 1,948 | | 83.4% | 32.0% (38.2 / 10.5) | 56.7 | 9.5% | |
+
+- **Greedy's probability alone is no better a guide than the beam's own.** On the ungated
+  run's log (2,951 fresh suggestions), 0.08 mid-word loses 8.7% of the right ones to remove
+  27% of the wrong ones; the beam's own at 0.05 loses 8.3% to remove 30%. Replayed, it saves
+  less and shows more wrong ghosts than plain greedy decoding with its gate.
+- **The likelier of the two, mid-word, is better** (`--gate-either`; after a space or
+  punctuation the beam's own probability is already a good guide and is used alone). At 5% of
+  right suggestions lost it removes 25% of the wrong ones mid-word, against 19% for the beam's
+  own and 14% for greedy's. Replayed at about the same wrong ghosts (60.7 and 60.3), it saves
+  0.7 points more than the beam's own probability. Against no gate: 12% fewer wrong ghosts for
+  0.4 points.
+- **Token splits explain little of it.** Of 485 mid-word suggestions under 0.05, greedy
+  decoding had the same word in only 122. Looking the beam's word up as a single token among
+  the first step's candidates (tried, not kept) didn't improve the gate either.
+- **Not a flaw in how "right" is counted.** A word that is only the start of the one coming
+  ("to" for "tomorrow") counts as right; on the `sw-*` documents, leaving those out moves
+  mid-word words under 0.05 from 23.3% to 21.8% right.
+- The judge agrees with real greedy decoding: on `sw-email-2`, within 0.01 at 108 of the 111
+  positions both runs logged. It didn't change what the search finds, and latency didn't
+  visibly change (builds may have run during the first of the ungated runs; the row above is
+  the second).
+- Limits: one model (the default Qwen3-1.7B isn't installed on this Mac), one run each
+  (identical runs differ by about 0.1 point), and the bars of `--gate-either` were picked on
+  the corpus they are measured on. The D51 rows are from October's build.
+
+```bash
+R=core/target/release/ft-replay; M="$HOME/Library/Application Support/Foretype/Models"
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0 --gate-greedy --confidence-log /tmp/conf.jsonl
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.15,0.08 --gate-greedy
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.05,0.10 --gate-either
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.05,0.025 --gate-beam
+```

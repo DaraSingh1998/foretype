@@ -1148,3 +1148,27 @@ typo for up to 10 minutes after the server recovers. The self-test raises from a
 with the exception's name; a real spell server timeout has not been reproduced, and how long
 one blocks the AX thread hasn't been measured. A failure in the setup at launch leaves no
 checker until the next launch: every call then counts as a failure.
+
+## D59. Gating the beam by greedy decoding's first word: a prototype, off by default (2026-12-24)
+
+(D58 is on `feat/hindi-model-recommendation`.)
+
+**Decision.** The beam search can follow greedy decoding's first word beside its own phrases
+(`GenOptions::greedy_judge`) and the confidence gate can use it, in two ways kept for
+measurement: `gate_beam_greedy` judges by greedy's probability alone, `gate_beam_either` by
+the likelier of the two mid-word and by the beam's own after a space or punctuation. Both are
+off; mains power still shows every beam suggestion.
+
+**Why.** D53 left a gate on mains power waiting for another signal, with greedy's first word
+as the candidate. Alone it fails: 43.4% → 42.3% of keystrokes saved for 69.0 → 58.0 wrong
+ghosts per 100 keystrokes, worse on both than greedy decoding with its gate (42.5%, 56.7).
+The likelier of the two is the best gate on the beam so far: 43.0% and 60.7 at 0.05 / 0.10,
+where the beam's own probability at the same wrong ghosts saves 42.3%. It is not switched on
+because it was measured on Gemma 4 E2B only, not on the default Qwen3-1.7B, and its bars were
+picked on the corpus that measures them (`docs/MEASUREMENTS.md`, "Greedy decoding's first word
+as the beam's gate").
+
+**Cost.** None while off. On, nothing while greedy's word is among the beams, and one more
+token per step in the batch once it isn't, until that word ends; no visible latency. Not
+available at the full beam width of 8, which leaves no sequence free: suggestions it would
+judge then pass.
