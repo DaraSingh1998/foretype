@@ -78,8 +78,11 @@ int64_t ft_engine_import_history(FtEngine *engine, const char *items_json);
 bool ft_engine_open_history(FtEngine *engine, const char *path, const char *key_hex);
 char *ft_engine_compat_rule(FtEngine *engine, const char *bundle_id);
 
-/// Downloadable models for a machine with ram_gb of memory (JSON array, "recommended" set).
-char *ft_model_catalog(uint32_t ram_gb);
+/// Downloadable models for a machine with ram_gb of memory and a user of languages_json (JSON
+/// array of BCP 47 tags, or NULL): a JSON array with "recommended" set on one model,
+/// "recommended_for" (the language that decided it, else null) and "memory_pick" (the pick by
+/// memory alone, the fallback when no model was chosen).
+char *ft_model_catalog(uint32_t ram_gb, const char *languages_json);
 
 /// The custom instructions a fresh install starts with: {"global", "apps": {bundle id: note}}.
 char *ft_default_instructions(void);

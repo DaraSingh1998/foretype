@@ -125,7 +125,7 @@ Foretype downloads the right model for your Mac, and the Model menu offers the o
 |---|---:|---|---:|---:|
 | Qwen3 0.6B | 0.6 GB | Macs with less than 12 GB of memory | 39.9% | 46 ms |
 | Qwen3 1.7B (default) | 1.1 GB | Macs with 12 GB or more | 41.9% | 73 ms |
-| Gemma 4 E2B | 3.4 GB | 16 GB or more | 42.8% | 109 ms |
+| Gemma 4 E2B | 3.4 GB | 16 GB or more; Hindi and Hinglish | 42.8% | 109 ms |
 | Qwen3 4B | 2.5 GB | 16 GB or more, best quality | 45.0% | 147 ms |
 
 You can also use your own `llama-server`, any OpenAI-compatible endpoint (Ollama,

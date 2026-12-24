@@ -511,7 +511,7 @@ saved and latency on the 53-document corpus, M3 Pro (`docs/MEASUREMENTS.md`):
 |---|---|---|---:|---:|
 | Qwen3 0.6B Base Q8_0 | 0.6 GB | under 12 GB of RAM | 39.9% | 46 ms |
 | Qwen3 1.7B Base Q4_K_M | 1.1 GB | 12 GB and up (default) | 41.9% | 73 ms |
-| Gemma 4 E2B Q4_K_M | 3.4 GB | opt-in on 16 GB+ | 42.8% | 109 ms |
+| Gemma 4 E2B Q4_K_M | 3.4 GB | 16 GB and up with Hindi set up (below), else opt-in | 42.8% | 109 ms |
 | Qwen3 4B Base Q4_K_M | 2.5 GB | opt-in on 16 GB+ (about twice the latency) | 45.0% | 147 ms |
 
 **Hindi and Hinglish:** choose Gemma 4 E2B. It saves 34.2% of keystrokes on Hindi
@@ -519,6 +519,14 @@ saved and latency on the 53-document corpus, M3 Pro (`docs/MEASUREMENTS.md`):
 32.5% and 23.0% for Qwen3 4B, and it is the fastest of the three on Hindi (p50 125 ms): its
 vocabulary spends 1.3 tokens per Devanagari word, Qwen3's 4.6. Below 16 GB, Qwen3 1.7B
 beats 0.6B (20.0% and 10.8%).
+
+With 16 GB or more, Foretype recommends it by itself (setup, the Model submenu, Settings ▸
+Model) when Hindi is among the Mac's preferred languages or enabled keyboards and input
+methods, Hindi Transliteration included; setup and Settings show that reason. It checks those
+two lists when it starts and reads no text for this. Hinglish typed on an English keyboard
+leaves no such sign, so the model is marked "Best for Hindi and Hinglish" for everyone. The
+recommendation never downloads or switches anything: a model runs only once you choose it, and
+with none chosen the pick by memory is still preferred. Below 16 GB nothing changes.
 
 Installed models show their size on disk, and the submenu shows the Models folder's total.
 Other GGUF files in the folder are listed too and can be chosen. **Delete a Model** (and

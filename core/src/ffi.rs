@@ -330,12 +330,17 @@ pub unsafe extern "C" fn ft_engine_open_history(engine: *mut FtEngine, path: *co
     e.core.open_history(p, k)
 }
 
-/// The downloadable model catalog for a machine with `ram_gb` of memory, as a JSON array
+/// The downloadable model catalog for a machine with `ram_gb` of memory and a user of
+/// `languages_json` (a JSON array of BCP 47 tags; null or unparsable: none), as a JSON array
 /// (`id`, `name`, `tier`, `file`, `url`, `sha256`, `bytes`, `min_ram_gb`, `license`,
-/// `recommended`). Needs no engine.
+/// `best_for`, `recommended`, `recommended_for`, `memory_pick`). Needs no engine.
+///
+/// # Safety
+/// `languages_json` must be null or a valid C string.
 #[no_mangle]
-pub extern "C" fn ft_model_catalog(ram_gb: u32) -> *mut c_char {
-    to_c(serde_json::to_string(&crate::models::catalog(ram_gb)).unwrap_or_else(|_| "[]".into()))
+pub unsafe extern "C" fn ft_model_catalog(ram_gb: u32, languages_json: *const c_char) -> *mut c_char {
+    let languages: Vec<String> = read_str(languages_json).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
+    to_c(serde_json::to_string(&crate::models::catalog(ram_gb, &languages)).unwrap_or_else(|_| "[]".into()))
 }
 
 /// The custom instructions a fresh install starts with: `{"global": "...", "apps": {"<bundle

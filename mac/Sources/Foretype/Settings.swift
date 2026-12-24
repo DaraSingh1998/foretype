@@ -349,12 +349,13 @@ enum ModelLocator {
             .appendingPathComponent("Foretype/Models")
     }
 
-    static func find(settings: AppSettings, recommendedFile: String? = nil) -> String? {
+    /// `fallbackFile`: the file to prefer when none was chosen (`ModelManager.fallbackFile`).
+    static func find(settings: AppSettings, fallbackFile: String? = nil) -> String? {
         let fm = FileManager.default
         if let env = ProcessInfo.processInfo.environment["FORETYPE_MODEL"], fm.fileExists(atPath: env) { return env }
         if let saved = settings.modelPath, fm.fileExists(atPath: saved) { return saved }
         let files = ((try? fm.contentsOfDirectory(atPath: modelsDir.path)) ?? []).filter { $0.hasSuffix(".gguf") }.sorted()
-        let pick = files.first { $0 == recommendedFile } ?? files.first
+        let pick = files.first { $0 == fallbackFile } ?? files.first
         return pick.map { modelsDir.appendingPathComponent($0).path }
     }
 }

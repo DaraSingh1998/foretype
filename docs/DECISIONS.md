@@ -1148,3 +1148,25 @@ typo for up to 10 minutes after the server recovers. The self-test raises from a
 with the exception's name; a real spell server timeout has not been reproduced, and how long
 one blocks the AX thread hasn't been measured. A failure in the setup at launch leaves no
 checker until the next launch: every call then counts as a failure.
+
+## D58. Gemma 4 E2B is recommended by language, from settings and not from text (2026-12-24)
+
+**Decision.** Where memory allows (16 GB), the recommended model is Gemma 4 E2B when `hi` is
+the primary subtag of a preferred language or of an enabled input source's first language. The
+catalog says so (`best_for`), the core decides, the shell supplies the tags. The model also
+carries a "Best for Hindi and Hinglish" note that everyone sees. The recommendation changes only
+what is offered: `ModelLocator`'s fallback stays the pick by memory (`memory_pick`).
+
+**Why.** Gemma 4 E2B saves 34.2% of keystrokes on Hindi and 27.7% on Hinglish against 27.7%
+and 15.1% for the default (`docs/MEASUREMENTS.md`; small corpora by one author), and only the
+reference said so. The two lists need no permission and no reading of what someone writes.
+Only the first language of an input source counts because the rest are whatever its keys can
+type: Unicode Hex Input lists Hindi, and ABC – India lists 198 languages. A separate fallback
+matters because someone with both files and no saved choice would otherwise have the running
+model changed by adding a keyboard. Marathi, Nepali and other Devanagari languages are left out:
+not measured.
+
+**Cost.** Someone who lists Hindi but writes only English is offered a 3.4 GB download instead
+of 1.1 GB, at p50 109 ms against 73 ms, for about the same English result (42.8% against 41.9%);
+setup says why and where the smaller models are. Hinglish writers with no Hindi set up get only
+the note. The lists are read at launch, so a keyboard added later counts from the next start.

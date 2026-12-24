@@ -547,9 +547,15 @@ the instruction-tuned model leaves out. FoundationModels is weak-linked (macOS 2
 
 ### Model catalog (`models.rs`)
 
-`ft_model_catalog(ram_gb)` returns the models whose `min_ram_gb` fits, with `recommended`
-set: tier `light` (Qwen3 0.6B Q8_0) below 12 GB, `default` (Qwen3 1.7B Q4_K_M) otherwise.
-The `quality` tier (Qwen3 4B Q4_K_M, 16 GB+) is never picked automatically.
+`ft_model_catalog(ram_gb, languages_json)` returns the models whose `min_ram_gb` fits.
+`memory_pick` marks tier `light` (Qwen3 0.6B Q8_0) below 12 GB, `default` (Qwen3 1.7B Q4_K_M)
+otherwise. `recommended` marks the same model, unless a model's `best_for` names the primary
+subtag of one of `languages_json` (BCP 47 tags, or NULL): then that one is recommended and its
+`recommended_for` holds the language (Gemma 4 E2B, 16 GB+, for `hi`; D58). The shell offers
+`recommended`, but when no model was chosen `ModelLocator` prefers `memory_pick`, so the
+languages never decide which installed model runs. On macOS the languages are
+`Locale.preferredLanguages` and the first language of each enabled input source
+(`WritingLanguages.swift`). Qwen3 4B is never recommended.
 
 ### C ABI
 
@@ -574,7 +580,7 @@ All strings are UTF-8 JSON. Strings returned by the core must be freed with
 | `ft_engine_set_completer(engine, callback, ctx)` | Completer for the `shell` backend (request JSON in, malloc'd text out) |
 | `ft_engine_compat_rule(engine, bundle_id)` | Rule JSON for an app |
 | `ft_engine_history_stats` / `ft_engine_clear_history` / `ft_engine_import_history` / `ft_engine_open_history` | Personalization; stats are `{"records","words","locked"}` (`locked`: the key opens none of the file, kept read-only) |
-| `ft_model_catalog(ram_gb)` | Model list (no engine needed) |
+| `ft_model_catalog(ram_gb, languages_json)` | Model list with the recommendation (above; no engine needed) |
 | `ft_default_instructions()` | The custom instructions a fresh install starts with, `{"global", "apps": {bundle: note}}` (`core/data/default-instructions.json`; no engine needed) |
 | `ft_site_of(url)` | The website of a page URL for keying its instructions, `{"host": "mail.google.com", "domain": "google.com"}`, or `null` when the page isn't http(s) (`instructions::site_of`, `base_domain`; no engine needed) |
 
