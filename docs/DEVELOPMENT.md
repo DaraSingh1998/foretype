@@ -210,7 +210,11 @@ TITLE` (presses that window's close button; an unmodified document closes silent
 Suggestions that are produced but not seen: check which Spaces the panel's window is on.
 `CGWindowListCopyWindowInfo` gives the window's frame and on-screen flag (level 25, owner
 Foretype); `SLSCopySpacesForWindows` gives its Spaces, and a healthy panel is on all of them
-(D56). `--ghost-selftest` covers the replacement of a stranded panel.
+(D56): all of its display's Spaces, when displays have separate Spaces. `--ghost-selftest`
+covers the replacement of a stranded panel on every display. It must take the panel off the
+current Space of the panel's own display (`SLSManagedDisplayGetCurrentSpace`):
+`SLSGetActiveSpace` is the Space of the display with the focus, and removing a window from
+another display's Space does nothing (the test failed that way until 2026-12-24).
 
 ### Pixel caret
 
