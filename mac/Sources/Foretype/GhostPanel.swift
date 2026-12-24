@@ -437,50 +437,67 @@ final class GhostPanel {
 
     // MARK: Self-test (--ghost-selftest)
 
-    /// The wrapping layout on made-up fields; with `dir`, PNGs of a field with the ghost text
-    /// drawn as `showInline` draws it.
     /// Part of `--ghost-selftest`: strands the panel as a long-running one was found (visible,
-    /// behaviour intact, on every Space but the active one) through SkyLight's private calls,
-    /// used here only, and checks the next suggestion gets a panel on the active Space. It
-    /// draws in the screen's corner for a moment. Skipped where the window server can't do it.
+    /// behaviour intact, on every Space but the current one) through SkyLight's private calls,
+    /// used here only, and checks the next suggestion gets a panel on the current Space. Done
+    /// on every display, each with its own Spaces: the panel is taken off the current Space of
+    /// the display it is on, not off the active one, which belongs to the display with the
+    /// focus. It draws in each screen's corner for a moment. Skipped where the window server
+    /// can't do it.
     static func spacesSelfTest() -> Bool {
         typealias Connection = @convention(c) () -> Int32
         typealias ActiveSpace = @convention(c) (Int32) -> UInt64
+        typealias DisplaySpace = @convention(c) (Int32, CFString) -> UInt64
         typealias RemoveFromSpaces = @convention(c) (Int32, CFArray, CFArray) -> Void
         let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
         guard !NSScreen.screens.isEmpty, let connection = dlsym(skyLight, "SLSMainConnectionID"),
-              let activeSpace = dlsym(skyLight, "SLSGetActiveSpace"), let remove = dlsym(skyLight, "SLSRemoveWindowsFromSpaces") else {
+              let activeSpace = dlsym(skyLight, "SLSGetActiveSpace"), let displaySpace = dlsym(skyLight, "SLSManagedDisplayGetCurrentSpace"),
+              let remove = dlsym(skyLight, "SLSRemoveWindowsFromSpaces") else {
             print("spaces: skipped")
             return true
         }
         let cid = unsafeBitCast(connection, to: Connection.self)()
-        let space = unsafeBitCast(activeSpace, to: ActiveSpace.self)(cid)
         NSApplication.shared.setActivationPolicy(.accessory)
         func settle() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)) }
-        let ghost = GhostPanel()
-        let caret = CaretInfo(rect: CGRect(x: 4, y: 4, width: 0, height: 16), strategy: "test")
-        ghost.show(text: "test", caret: caret, frame: nil, font: nil)
-        settle()
-        let first = ghost.panel.windowNumber
-        guard ghost.panel.isOnActiveSpace else {
-            ghost.hide()
-            print("spaces: skipped (a new panel isn't on the active Space)")
-            return true
+        /// The Space `display` shows; with one set of Spaces for all displays, the active one.
+        func currentSpace(_ display: CGDirectDisplayID) -> UInt64 {
+            guard NSScreen.screensHaveSeparateSpaces, let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue(),
+                  let name = CFUUIDCreateString(nil, uuid) else { return unsafeBitCast(activeSpace, to: ActiveSpace.self)(cid) }
+            return unsafeBitCast(displaySpace, to: DisplaySpace.self)(cid, name)
         }
-        ghost.show(text: "test two", caret: caret, frame: nil, font: nil)
-        let kept = ghost.panel.windowNumber == first
-        ghost.hide()
-        unsafeBitCast(remove, to: RemoveFromSpaces.self)(cid, [NSNumber(value: first)] as CFArray, [NSNumber(value: space)] as CFArray)
-        settle()
-        let stranded = !ghost.panel.isOnActiveSpace
-        ghost.show(text: "test", caret: caret, frame: nil, font: nil)
-        settle()
-        let replaced = ghost.panel.windowNumber != first && ghost.panel.isVisible && ghost.panel.isOnActiveSpace
-        ghost.hide()
-        print("spaces: healthy panel kept \(kept), stranded \(stranded), replaced \(replaced)")
-        return kept && stranded && replaced
+        var passed = true
+        for (i, screen) in NSScreen.screens.enumerated() {
+            guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
+            let ghost = GhostPanel()
+            let corner = CGDisplayBounds(id).origin
+            let caret = CaretInfo(rect: CGRect(x: corner.x + 4, y: corner.y + 4, width: 0, height: 16), strategy: "test")
+            ghost.show(text: "test", caret: caret, frame: nil, font: nil)
+            settle()
+            let first = ghost.panel.windowNumber
+            guard ghost.panel.isOnActiveSpace else {
+                ghost.hide()
+                print("spaces, display \(i + 1): skipped (a new panel isn't on the current Space)")
+                continue
+            }
+            ghost.show(text: "test two", caret: caret, frame: nil, font: nil)
+            let kept = ghost.panel.windowNumber == first
+            ghost.hide()
+            unsafeBitCast(remove, to: RemoveFromSpaces.self)(cid, [NSNumber(value: first)] as CFArray,
+                                                             [NSNumber(value: currentSpace(id))] as CFArray)
+            settle()
+            let stranded = !ghost.panel.isOnActiveSpace
+            ghost.show(text: "test", caret: caret, frame: nil, font: nil)
+            settle()
+            let replaced = ghost.panel.windowNumber != first && ghost.panel.isVisible && ghost.panel.isOnActiveSpace
+            ghost.hide()
+            print("spaces, display \(i + 1): healthy panel kept \(kept), stranded \(stranded), replaced \(replaced)")
+            passed = passed && kept && stranded && replaced
+        }
+        return passed
     }
 
+    /// The wrapping layout on made-up fields; with `dir`, PNGs of a field with the ghost text
+    /// drawn as `showInline` draws it.
     static func selfTest(dir: String?) -> Bool {
         var failures = 0
         func check(_ ok: Bool, _ what: String) {
