@@ -153,8 +153,8 @@ are kept for if that changes; the core stays portable.
 - **Models**: a purpose-tuned small completion model (deferred by the user on 2026-10-20: it
   needs a better training set than oasst1 to be worth GPU hours). (KV snapshots for Gemma 4
   and Qwen3.5 landed in `phase3/kv-snapshots`; MLX was measured and isn't faster, D32.)
-- **Quality**: the mains-power confidence gate (D59) measured on what it wasn't tuned on:
-  Qwen3-0.6B, Qwen3-4B, the Hindi and Hinglish corpora, and mid-line. A model trained for
+- **Quality**: the mains-power confidence gate (D59) costs Hindi 2 points: decide whether
+  Devanagari words being typed skip it; and measure it on Qwen3-0.6B, Qwen3-4B and mid-line. A model trained for
   fill-in-the-middle, so mid-line can use the rest of the line (Qwen3's FIM tokens don't work
   on prose). (Beam search, the typo gate, emoji, autocorrect and mid-line landed in
   `feat/quality`; the gate for beam results in `feat/greedy-gate`.)

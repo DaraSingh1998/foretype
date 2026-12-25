@@ -1678,3 +1678,40 @@ settings and commands, with the bars left as Gemma's log set them. One run each,
   "no gate (mains today)" rows are now `--beam 3 --gate 0`. On `sw-email-*` (3 documents) the
   new defaults give the same counts as the flags did (`--beam 3`: 43.2%, 334 accepts, 53 held
   back, 65.2 wrong per 100), and `--beam 1` the same as before the change (42.9%, 329, 91, 62.4).
+
+### Hindi and Hinglish (2026-12-25)
+
+Gemma 4 E2B Q4_K_M, the model recommended to these writers, on `eval/corpus-hinglish.jsonl`
+(12 documents, 3,632 characters) and `eval/corpus-hi.jsonl` (13 documents, 4,616 characters),
+`--beam 3` with the D59 defaults and with `--gate 0`. Mains power, one run each:
+
+| Corpus | Gate | Saved | Accepts | Held back | Shown at | Next word right (mid / after) | Wrong per 100 keys | Whole right | Model p50 / p90 |
+|---|---|---:|---:|---:|---:|---|---:|---:|---:|
+| Hinglish | off | 30.2% | 508 | – | 97.2% | 20.6% (25.9 / 3.7) | 77.2 | 8.3% | 151 / 206 ms |
+| Hinglish | on | 29.0% | 496 | 556 | 75.7% | 25.4% (31.2 / 6.0) | 56.5 | 10.1% | 139 / 190 ms |
+| Hindi | off | 37.1% | 809 | – | 96.4% | 28.9% (36.7 / 5.6) | 68.5 | 11.5% | 146 / 213 ms |
+| Hindi | on | 35.1% | 772 | 501 | 79.8% | 32.3% (40.5 / 9.7) | 54.0 | 12.6% | 139 / 187 ms |
+
+- **Hinglish: a bigger dose of the English trade.** 27% fewer wrong ghosts for 1.2 points: 17
+  fewer wrong ghosts per 100 keystrokes for each point, between English on Qwen3-1.7B (14) and
+  on Gemma (21).
+- **Hindi: a poor trade.** 21% fewer wrong ghosts for 2.0 points, 7 per point. That is no better
+  than the gate D51 turned down on English (18 fewer for 2.1 points).
+- **Mid-word is where Hindi pays**: the bar of 0.10 loses 11.1% of the right suggestions there
+  (Hinglish 9.8%, English 5.0%). A lower bar doesn't fix it: suggestions under 0.02, 0.02 to
+  0.05 and 0.05 to 0.10 are right 20%, 17% and 20% of the time, so 0.02 still loses 4.2% to
+  remove 15% of the wrong ones (at 0.02 English loses 0.5%).
+- **Why**: greedy decoding is no help inside a Devanagari word. Its first word has probability
+  0 in the log at 18% of mid-word suggestions (under 1% in Hinglish and English), among them 45
+  of the 59 right ones held back. It is not a fault of the judge: on `hi-email-1` the judge is
+  within 0.01 of a real greedy run at 115 of 130 shared positions, and at the 24 zeros where
+  that run showed something, its word was wrong and at most 1.6% likely. (The judge reports 0
+  when the search ends before greedy has retyped the fragment.)
+- Limits: small corpora by one author, one run each, Gemma 4 E2B only.
+
+```bash
+for c in corpus-hinglish corpus-hi; do
+  $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/$c.jsonl --beam 3 --gate 0 --gate-greedy --confidence-log /tmp/$c.jsonl
+  $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/$c.jsonl --beam 3
+done
+```

@@ -1178,9 +1178,13 @@ So 12% fewer wrong ghosts cost 0.4 to 0.6 points, which on Qwen3-1.7B is about h
 beam gains over ungated greedy decoding (`docs/MEASUREMENTS.md`, "Greedy decoding's first word
 as the beam's gate").
 
-**Not known.** The bars were picked on the corpus that measures them. Qwen3-0.6B, Qwen3-4B,
-Hindi and Hinglish, and mid-line suggestions (experimental, off by default) are unmeasured with
-this gate.
+**Hindi pays more.** On Gemma 4 E2B, Hinglish gives 1.2 points for 27% fewer wrong ghosts, a
+trade like English's, but Hindi gives 2.0 points for 21%, no better than what D51 turned down.
+Inside a Devanagari word greedy's probability is often near 0 and no mid-word bar separates
+right from wrong well. Open: whether Devanagari words being typed should skip the gate.
+
+**Not known.** The bars were picked on the English corpus that measures them. Qwen3-0.6B,
+Qwen3-4B and mid-line suggestions (experimental, off by default) are unmeasured with this gate.
 
 **Cost.** Nothing while greedy's word is among the beams, and one more token per step in the
 batch once it isn't, until that word ends; no visible latency. Not available at the full beam
