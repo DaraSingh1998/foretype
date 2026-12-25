@@ -147,9 +147,21 @@ pub struct Settings {
     pub min_confidence: f32,
     /// ...and at least this likely when it finishes a word being typed.
     pub min_confidence_mid_word: f32,
-    /// The gate applies to beam search results too (measurement only: their first-word
-    /// probability is a poor guide, and gating them cost 2 points of keystrokes saved).
+    /// The same two bars for a beam search result (D59), whose probability means something
+    /// else: after a space or punctuation...
+    pub beam_min_confidence: f32,
+    /// ...and when it finishes a word being typed.
+    pub beam_min_confidence_mid_word: f32,
+    /// The gate judges a beam search result that finishes a word being typed by the likelier
+    /// of its own first word and greedy decoding's (`GenOptions::greedy_judge`,
+    /// `Completion::greedy`), and one after a space or punctuation by its own (D59). One that
+    /// finishes a word being typed in Devanagari always shows (D60). Off, and without the two
+    /// below, every beam result shows.
+    pub gate_beam_either: bool,
+    /// Instead: by its own first word everywhere (measurement only, D51).
     pub gate_beam: bool,
+    /// Instead: by greedy decoding's first word everywhere (measurement only, D59).
+    pub gate_beam_greedy: bool,
     /// The beam search keeps greedy decoding's first word (`GenOptions::beam_first_word`).
     pub beam_first_word: bool,
     /// Phrases compete by total log-probability (`GenOptions::rank_by_sum`).
@@ -216,7 +228,11 @@ impl Default for Settings {
             other_apps_tokens: 512,
             min_confidence: 0.15,
             min_confidence_mid_word: 0.08,
+            beam_min_confidence: 0.05,
+            beam_min_confidence_mid_word: 0.10,
+            gate_beam_either: true,
             gate_beam: false,
+            gate_beam_greedy: false,
             beam_first_word: false,
             beam_rank_by_sum: false,
             extend_min: 0.05,
@@ -316,6 +332,10 @@ pub enum Event {
         /// `policy` hide (reason `lowConfidence`) for one the confidence gate held back.
         #[serde(skip_serializing_if = "Option::is_none")]
         confidence: Option<f32>,
+        /// Greedy decoding's first-word probability beside a beam search's phrase
+        /// (`Settings::gate_beam_greedy`). For ft-replay's log only: not in the FFI's JSON.
+        #[serde(skip)]
+        greedy: Option<f32>,
     },
     /// Engine lifecycle: loading | ready | idle (model unloaded) | paused | error.
     Status { state: &'static str, detail: String },
@@ -749,6 +769,7 @@ impl Core {
             label: None,
             alternatives,
             confidence: None,
+            greedy: None,
         });
     }
 
@@ -767,6 +788,7 @@ impl Core {
             label: Some(label),
             alternatives: Vec::new(),
             confidence: None,
+            greedy: None,
         });
     }
 
@@ -785,6 +807,7 @@ impl Core {
             label: Some(fill.field.key().to_string()),
             alternatives: Vec::new(),
             confidence: None,
+            greedy: None,
         });
     }
 
@@ -1334,6 +1357,7 @@ fn gen_options(settings: &Settings, mid_line: bool) -> GenOptions {
         beam_width: settings.beam_width,
         alternatives: settings.alternatives,
         beam_first_word: settings.beam_first_word,
+        greedy_judge: settings.gate_beam_greedy || settings.gate_beam_either,
         rank_by_sum: settings.beam_rank_by_sum,
         extend_min: settings.extend_min,
     }
@@ -1341,14 +1365,30 @@ fn gen_options(settings: &Settings, mid_line: bool) -> GenOptions {
 
 /// Whether a model suggestion is likely enough to show (D51): its first word against the
 /// bar for finishing a word being typed, or the one for a word after a space or punctuation.
-/// Backends that report no probability always pass, and so do beam search results unless
-/// `gate_beam`.
+/// A beam search result has its own bars and is judged mid-word by the likelier of its own
+/// first word and greedy decoding's (D59, `gate_beam_either`), unless one of the measurement
+/// modes says otherwise. Inside a Devanagari word no bar separates right from wrong well
+/// enough, so such a beam result passes (D60). Backends that report no probability always pass.
 fn confident(settings: &Settings, prompt: &Prompt, c: &engine::Completion) -> bool {
-    if c.beam && !settings.gate_beam {
-        return true;
-    }
-    let bar = if words::fragment_word(&prompt.fragment).is_empty() { settings.min_confidence } else { settings.min_confidence_mid_word };
-    c.confidence.is_none_or(|p| p >= bar)
+    let mid_word = !words::fragment_word(&prompt.fragment).is_empty();
+    let (after, mid, p) = if !c.beam {
+        (settings.min_confidence, settings.min_confidence_mid_word, c.confidence)
+    } else {
+        let p = if settings.gate_beam_greedy {
+            c.greedy
+        } else if settings.gate_beam {
+            c.confidence
+        } else if settings.gate_beam_either {
+            if mid_word && words::has_devanagari(&prompt.fragment) {
+                return true;
+            }
+            if mid_word { c.confidence.zip(c.greedy).map(|(own, greedy)| own.max(greedy)) } else { c.confidence }
+        } else {
+            return true;
+        };
+        (settings.beam_min_confidence, settings.beam_min_confidence_mid_word, p)
+    };
+    p.is_none_or(|p| p >= if mid_word { mid } else { after })
 }
 
 /// The alternatives a completion offers with its text (D50): none unless they were asked for.
@@ -1624,6 +1664,8 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                 let opts = GenOptions {
                     beam_width: settings.beam_width.max(ON_DEMAND_BEAMS),
                     alternatives: true,
+                    // Asked for, so never held back: nothing to judge.
+                    greedy_judge: false,
                     ..gen_options(&settings, !job.prompt.suffix.is_empty())
                 };
                 let (result, _, _) = serve(engine, &shared, &job, &opts, &cancel, &mut live, &mut background);
@@ -1656,6 +1698,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                     label: None,
                     alternatives: alts,
                     confidence: None,
+                    greedy: None,
                 });
             }
             JobKind::Complete => {
@@ -1717,6 +1760,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                                 label: None,
                                 alternatives: Vec::new(),
                                 confidence: c.confidence,
+                                greedy: c.greedy,
                             });
                             continue;
                         }
@@ -1738,6 +1782,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                             label: None,
                             alternatives: alts,
                             confidence: c.confidence,
+                            greedy: c.greedy,
                         });
                         // Prefetch what follows the suggestion while the user reads it; any new
                         // request cancels this between decode steps. It keeps the header the
@@ -1790,6 +1835,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                             label: None,
                             alternatives: Vec::new(),
                             confidence: None,
+                            greedy: None,
                         });
                     }
                 }
@@ -2437,10 +2483,11 @@ mod tests {
         assert!(c.shared.track.lock().unwrap().is_none());
     }
 
-    /// The gate (D51) holds back an unlikely greedy suggestion with the bar for its position,
-    /// and leaves beam results and backends without probabilities alone.
+    /// The gate holds back an unlikely suggestion with the bar for its position: greedy ones by
+    /// D51's bars, beam results by their own and D59's signal. Backends without probabilities
+    /// always pass.
     #[test]
-    fn the_confidence_gate_judges_greedy_suggestions_only() {
+    fn the_confidence_gate_judges_greedy_and_beam_suggestions_by_their_own_bars() {
         let s = Settings::default();
         let c = |p: Option<f32>, beam: bool| engine::Completion { text: " word".into(), confidence: p, beam, ..Default::default() };
         let after = Prompt::plain("Thanks for", " ");
@@ -2449,8 +2496,36 @@ mod tests {
         assert!(confident(&s, &after, &c(Some(0.15), false)));
         assert!(confident(&s, &mid, &c(Some(0.12), false)));
         assert!(!confident(&s, &mid, &c(Some(0.05), false)));
-        assert!(confident(&s, &after, &c(Some(0.01), true)));
-        assert!(!confident(&Settings { gate_beam: true, ..s.clone() }, &after, &c(Some(0.01), true)));
+        // A beam result, by default: the likelier of the two mid-word, its own after a space.
+        let judged = |own: f32, greedy: Option<f32>| engine::Completion { greedy, ..c(Some(own), true) };
+        assert!(confident(&s, &mid, &judged(0.01, Some(0.10))));
+        assert!(confident(&s, &mid, &judged(0.10, Some(0.01))));
+        assert!(!confident(&s, &mid, &judged(0.09, Some(0.09))));
+        assert!(confident(&s, &after, &judged(0.05, Some(0.0))));
+        assert!(!confident(&s, &after, &judged(0.04, Some(0.9))));
+        // Not judged (the full beam width): mid-word it passes.
+        assert!(confident(&s, &mid, &judged(0.01, None)));
+        // Finishing a Devanagari word, a beam result always shows (D60); after a space it is
+        // judged, and so are greedy decoding's and a Latin word's in a Hindi sentence.
+        let hindi = Prompt::plain("आपकी मदद के लिए", " धन्");
+        assert!(confident(&s, &hindi, &judged(0.01, Some(0.0))));
+        assert!(!confident(&s, &hindi, &c(Some(0.05), false)));
+        assert!(!confident(&s, &Prompt::plain("आपकी मदद के लिए", " "), &judged(0.04, Some(0.9))));
+        assert!(!confident(&s, &Prompt::plain("आपकी मदद के लिए", " tha"), &judged(0.01, Some(0.0))));
+        // Off: every beam result shows, and greedy ones are still judged.
+        let off = Settings { gate_beam_either: false, ..s.clone() };
+        assert!(confident(&off, &mid, &judged(0.01, Some(0.01))));
+        assert!(confident(&off, &after, &judged(0.01, Some(0.01))));
+        assert!(!confident(&off, &after, &c(Some(0.12), false)));
+        // The measurement modes take over from the default signal, with the beam's bars.
+        let own = Settings { gate_beam: true, ..s.clone() };
+        assert!(!confident(&own, &mid, &judged(0.09, Some(0.9))));
+        assert!(!confident(&own, &hindi, &judged(0.09, Some(0.9))));
+        let by_greedy = Settings { gate_beam_greedy: true, ..s.clone() };
+        assert!(confident(&by_greedy, &after, &judged(0.01, Some(0.4))));
+        assert!(!confident(&by_greedy, &after, &judged(0.9, Some(0.04))));
+        assert!(!confident(&by_greedy, &mid, &judged(0.9, Some(0.0))));
+        assert!(confident(&by_greedy, &after, &judged(0.01, None)));
         assert!(confident(&s, &after, &c(None, false)));
         assert!(confident(&Settings { min_confidence: 0.0, ..s }, &after, &c(Some(0.0), false)));
     }

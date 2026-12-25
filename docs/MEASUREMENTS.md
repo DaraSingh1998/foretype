@@ -1597,3 +1597,127 @@ Report: no suggestions in any app on 0.1.12 until a restart, later narrowed by t
 - Also in that process's log: `NSXPCSpellServerTimeoutException` on `foretype.ax`, at
   21:15:17, swallowed by HIServices. A separate defect; suggestions were not stopped by it.
 
+
+## Greedy decoding's first word as the beam's gate (2026-12-24)
+
+Gemma 4 E2B Q4_K_M, full corpus (53 documents), built-in engine, Metal, 4 words, `--beam 3`,
+bar 0.05, M3 Pro on mains power, one run each. Branch `feat/greedy-gate` (D59). The beam
+search also follows greedy decoding's first word (`GenOptions::greedy_judge`) and the gate
+judges the beam's suggestion by it. Bars are after a word / mid-word.
+
+| Run | Saved | Accepts | Held back | Shown at | Next word right (mid / after) | Wrong per 100 keys | Whole right | Model p50 / p90 |
+|---|---:|---:|---:|---:|---|---:|---:|---:|
+| no gate (mains today), greedy only logged | 43.4% | 2,005 | – | 96.9% | 28.8% (36.2 / 5.7) | 69.0 | 10.4% | 140 / 187 ms |
+| `--gate-greedy`, 0.15 / 0.08 | 42.3% | 1,948 | 910 | 84.6% | 31.4% (38.6 / 7.3) | 58.0 | 11.6% | 139 / 170 ms |
+| `--gate-either`, 0.05 / 0.10 | **43.0%** | 1,980 | 646 | 88.0% | 31.0% (38.7 / 7.1) | **60.7** | 11.2% | 140 / 182 ms |
+| `--gate-beam` (own probability), 0.05 / 0.025 | 42.3% | 1,953 | 739 | 86.9% | 30.7% (38.2 / 7.5) | 60.3 | 11.1% | 139 / 167 ms |
+| D51, for comparison: `--gate-beam`, 0.15 / 0.08 | 41.3% | 1,895 | 1,548 | 76.3% | 33.3% (40.7 / 9.2) | 50.9 | 11.7% | |
+| D51, for comparison: greedy decoding, gate 0.15 / 0.08 | 42.5% | 1,948 | | 83.4% | 32.0% (38.2 / 10.5) | 56.7 | 9.5% | |
+
+- **Greedy's probability alone is no better a guide than the beam's own.** On the ungated
+  run's log (2,951 fresh suggestions), 0.08 mid-word loses 8.7% of the right ones to remove
+  27% of the wrong ones; the beam's own at 0.05 loses 8.3% to remove 30%. Replayed, it saves
+  less and shows more wrong ghosts than plain greedy decoding with its gate.
+- **The likelier of the two, mid-word, is better** (`--gate-either`; after a space or
+  punctuation the beam's own probability is already a good guide and is used alone). At 5% of
+  right suggestions lost it removes 25% of the wrong ones mid-word, against 19% for the beam's
+  own and 14% for greedy's. Replayed at about the same wrong ghosts (60.7 and 60.3), it saves
+  0.7 points more than the beam's own probability. Against no gate: 12% fewer wrong ghosts for
+  0.4 points.
+- **Token splits explain little of it.** Of 485 mid-word suggestions under 0.05, greedy
+  decoding had the same word in only 122. Looking the beam's word up as a single token among
+  the first step's candidates (tried, not kept) didn't improve the gate either.
+- **Not a flaw in how "right" is counted.** A word that is only the start of the one coming
+  ("to" for "tomorrow") counts as right; on the `sw-*` documents, leaving those out moves
+  mid-word words under 0.05 from 23.3% to 21.8% right.
+- The judge agrees with real greedy decoding: on `sw-email-2`, within 0.01 at 108 of the 111
+  positions both runs logged. It didn't change what the search finds, and latency didn't
+  visibly change (builds may have run during the first of the ungated runs; the row above is
+  the second).
+- Limits: one run each (identical runs differ by about 0.1 point), and the bars of
+  `--gate-either` were picked on the corpus they are measured on. The D51 rows are from
+  October's build.
+
+```bash
+R=core/target/release/ft-replay; M="$HOME/Library/Application Support/Foretype/Models"
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0 --gate-greedy --confidence-log /tmp/conf.jsonl
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.15,0.08 --gate-greedy
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.05,0.10 --gate-either
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.05,0.025 --gate-beam
+```
+
+### The default model: Qwen3-1.7B (2026-12-25)
+
+Qwen3-1.7B-Base Q4_K_M from the catalog source (SHA-256 checked), the same build, corpus,
+settings and commands, with the bars left as Gemma's log set them. One run each, on mains power:
+
+| Run | Saved | Accepts | Held back | Shown at | Next word right (mid / after) | Wrong per 100 keys | Whole right | Model p50 / p90 |
+|---|---:|---:|---:|---:|---|---:|---:|---:|
+| no gate (mains today), greedy only logged | 43.1% | 2,031 | – | 98.3% | 28.6% (36.2 / 5.5) | 70.2 | 9.7% | 102 / 147 ms |
+| `--gate-greedy`, 0.15 / 0.08 | 42.1% | 2,001 | 903 | 86.0% | 31.6% (39.0 / 6.3) | 58.9 | 10.8% | 97 / 140 ms |
+| `--gate-either`, 0.05 / 0.10 | **42.5%** | 2,019 | 652 | 89.4% | 30.9% (38.9 / 6.2) | **61.7** | 10.6% | 96 / 118 ms |
+| `--gate-beam` (own probability), 0.05 / 0.025 | 42.3% | 1,985 | 638 | 89.6% | 30.2% (37.9 / 6.7) | 62.6 | 10.3% | 92 / 124 ms |
+| D51, for comparison: `--gate-beam`, 0.15 / 0.08 | 41.0% | 1,942 | | 78.4% | 33.1% (40.7 / 7.4) | 52.5 | 11.4% | 102 / 151 ms |
+| D51, for comparison: greedy decoding, gate 0.15 / 0.08 | 41.5% | 1,974 | | 84.4% | 31.5% (38.2 / 8.5) | 57.8 | 8.8% | 81 / 106 ms |
+
+- The ungated run gives October's numbers exactly (43.1%, 2,031 accepts, 70.2), so the D51
+  rows compare directly.
+- **`--gate-either` holds up at a somewhat higher price**: 12% fewer wrong ghosts, as on Gemma,
+  for 0.6 points instead of 0.4. That is about half of what the beam gains over ungated greedy
+  decoding here (41.9% → 43.1%).
+- **Its lead over the beam's own probability is smaller**: 0.2 points more saved and 0.9 fewer
+  wrong ghosts, against 0.7 points on Gemma. The ungated log (2,956 fresh suggestions) shows
+  the same order more clearly: at 5% of right suggestions lost mid-word, the likelier of the
+  two removes 32% of the wrong ones, the beam's own 22%, greedy's 19%.
+- **Greedy's probability alone** removes the most (16% fewer wrong ghosts) for the most
+  (1.0 point). Unlike on Gemma it isn't worse on both counts than greedy decoding with its
+  gate: it saves 0.6 points more, with 1.1 more wrong ghosts.
+- Limits: the bars came from another model's log but the same corpus, so the text itself is
+  not held out. Qwen3-0.6B (the default under 12 GB of RAM) and Qwen3-4B are not measured.
+- `--gate-either` at 0.05 / 0.10 became the default for beam results the same day (D59), so the
+  "no gate (mains today)" rows are now `--beam 3 --gate 0`. On `sw-email-*` (3 documents) the
+  new defaults give the same counts as the flags did (`--beam 3`: 43.2%, 334 accepts, 53 held
+  back, 65.2 wrong per 100), and `--beam 1` the same as before the change (42.9%, 329, 91, 62.4).
+
+### Hindi and Hinglish (2026-12-25)
+
+Gemma 4 E2B Q4_K_M, the model recommended to these writers, on `eval/corpus-hinglish.jsonl`
+(12 documents, 3,632 characters) and `eval/corpus-hi.jsonl` (13 documents, 4,616 characters),
+`--beam 3` with the D59 defaults and with `--gate 0`. Mains power, one run each:
+
+| Corpus | Gate | Saved | Accepts | Held back | Shown at | Next word right (mid / after) | Wrong per 100 keys | Whole right | Model p50 / p90 |
+|---|---|---:|---:|---:|---:|---|---:|---:|---:|
+| Hinglish | off | 30.2% | 508 | – | 97.2% | 20.6% (25.9 / 3.7) | 77.2 | 8.3% | 151 / 206 ms |
+| Hinglish | on | 29.0% | 496 | 556 | 75.7% | 25.4% (31.2 / 6.0) | 56.5 | 10.1% | 139 / 190 ms |
+| Hindi | off | 37.1% | 809 | – | 96.4% | 28.9% (36.7 / 5.6) | 68.5 | 11.5% | 146 / 213 ms |
+| Hindi | on | 35.1% | 772 | 501 | 79.8% | 32.3% (40.5 / 9.7) | 54.0 | 12.6% | 139 / 187 ms |
+| Hindi | on, Devanagari words being typed exempt (D60, the default since) | 37.0% | 808 | 37 | 95.1% | 29.2% (36.7 / 5.6) | 67.3 | 11.6% | 147 / 211 ms |
+
+- **Hinglish: a bigger dose of the English trade.** 27% fewer wrong ghosts for 1.2 points: 17
+  fewer wrong ghosts per 100 keystrokes for each point, between English on Qwen3-1.7B (14) and
+  on Gemma (21).
+- **Hindi: a poor trade.** 21% fewer wrong ghosts for 2.0 points, 7 per point. That is no better
+  than the gate D51 turned down on English (18 fewer for 2.1 points).
+- **Mid-word is where Hindi pays**: the bar of 0.10 loses 11.1% of the right suggestions there
+  (Hinglish 9.8%, English 5.0%). A lower bar doesn't fix it: suggestions under 0.02, 0.02 to
+  0.05 and 0.05 to 0.10 are right 20%, 17% and 20% of the time, so 0.02 still loses 4.2% to
+  remove 15% of the wrong ones (at 0.02 English loses 0.5%).
+- **Why**: greedy decoding is no help inside a Devanagari word. Its first word has probability
+  0 in the log at 18% of mid-word suggestions (under 1% in Hinglish and English), among them 45
+  of the 59 right ones held back. It is not a fault of the judge: on `hi-email-1` the judge is
+  within 0.01 of a real greedy run at 115 of 130 shared positions, and at the 24 zeros where
+  that run showed something, its word was wrong and at most 1.6% likely. (The judge reports 0
+  when the search ends before greedy has retyped the fragment.)
+- **With Devanagari words being typed exempt (D60)** Hindi gets its typing back (37.0%, one
+  accept short of no gate) and nearly all its wrong ghosts too: 67.3 per 100 keystrokes, 2%
+  fewer than with no gate. The gate holds back 37 suggestions instead of 501, so for Hindi it
+  is close to off. The other corpora hold no Devanagari, so the exemption can't reach them;
+  `sw-email-1` and `hng-email-1` replay with identical counts on the builds before and after.
+- Limits: small corpora by one author, one run each, Gemma 4 E2B only.
+
+```bash
+for c in corpus-hinglish corpus-hi; do
+  $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/$c.jsonl --beam 3 --gate 0 --gate-greedy --confidence-log /tmp/$c.jsonl
+  $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/$c.jsonl --beam 3   # Hindi's 35.1% row: commit 75c4694
+done
+```

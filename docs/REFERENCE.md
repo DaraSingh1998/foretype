@@ -286,11 +286,13 @@ as Japanese, is cut anywhere).
   is at least 5% likely given the words before it, so the ghost text stops where the model
   starts guessing. On the corpus it saves exactly as much typing and the whole suggestion
   is right more often (8.3% → 9.7% of the time at full speed).
-- **Confidence gate while saving energy**: a suggestion shows only when its first word is at
-  least 15% likely (8% when it finishes a word you are typing). A wrong ghost was on screen
-  at 71 of every 100 keystrokes; with the gate, 58, for 0.4 points of keystrokes saved. At
-  full speed it stays off: there it cost 2 points, since the 3-phrase search's probabilities
-  are a poor guide (D51).
+- **Confidence gate**: a suggestion shows only when its first word is likely enough. While
+  saving energy that is 15% (8% when it finishes a word you are typing): a wrong ghost was on
+  screen at 71 of every 100 keystrokes; with the gate, 58, for 0.4 points of keystrokes saved
+  (D51). At full speed it is 5% (10% when it finishes a word, judged by the 3-phrase search's
+  probability or greedy decoding's, whichever is higher): 70 of every 100 become 62, for 0.6
+  points (D59). At full speed a suggestion that finishes a word you are typing in Devanagari
+  always shows, because the gate cost Hindi too much there (D60).
 - **Mid-line** (experimental, off): up to three words in a card under the caret when text
   follows it on the line.
 - In **VS Code, Cursor and Windsurf** only chat inputs get suggestions; the code editor
@@ -364,7 +366,7 @@ The power rules are in Settings → General:
 | The Mac runs hot | saves energy when the thermal state is serious, pauses when critical |
 | Sleep, a locked screen, display sleep | always paused |
 
-Saving energy: one candidate phrase instead of three, the confidence gate (unlikely
+Saving energy: one candidate phrase instead of three, a stricter confidence gate (unlikely
 suggestions aren't shown), no look-ahead for the next suggestion, mid-word suggestions wait 80 ms for the next keystroke, no screen context, and
 the model is freed after a minute without typing (5 minutes otherwise). The battery rows
 are hidden on Macs without a battery. When the power rules pause it, the menu says why

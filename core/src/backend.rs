@@ -322,6 +322,7 @@ impl HttpBackend {
             stop,
             alternatives: Vec::new(),
             confidence: None,
+            greedy: None,
             beam: false,
         }
     }

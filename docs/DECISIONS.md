@@ -946,6 +946,8 @@ picker's state lives in the shell and the core's API grows by two functions
 
 ## D51. Extension bar everywhere, confidence gate on greedy decoding only; the beam keeps choosing its first word (2026-10-26)
 
+(D59 adds a gate for beam results, with another signal and its own bars.)
+
 **Decision.** The engine now reports how likely a suggestion's first word is
 (`Completion::confidence`: the product of its tokens' probabilities, each among the tokens
 that fit what was typed) and the core acts on it (defaults chosen with the user on
@@ -1029,6 +1031,8 @@ on every keystroke's screen text in microseconds.
 digit-only texts, and replays the same (`docs/MEASUREMENTS.md`, "Privacy filters").
 
 ## D53. No confidence gate on the beam yet: merging token splits doesn't calibrate it (2026-10-27)
+
+(Superseded by D59: greedy decoding's first word was the missing signal, beside the beam's own.)
 
 **Decision.** The confidence gate stays on greedy decoding only (D51). Summing the first
 word's probability over the token paths that spell it, tried as the fix for the beam's
@@ -1170,3 +1174,58 @@ not measured.
 of 1.1 GB, at p50 109 ms against 73 ms, for about the same English result (42.8% against 41.9%);
 setup says why and where the smaller models are. Hinglish writers with no Hindi set up get only
 the note. The lists are read at launch, so a keyboard added later counts from the next start.
+
+## D59. A gate on mains power, judged by the likelier of the beam's and greedy's first word (2026-12-25)
+
+**Decision.** Beam search results go through the confidence gate too, with bars of their own:
+0.05 after a space or punctuation, by the beam's own probability, and 0.10 mid-word, by the
+likelier of the beam's first word and greedy decoding's (`gate_beam_either`, on;
+`beam_min_confidence`, `beam_min_confidence_mid_word`). The beam search follows greedy's first
+word beside its own phrases for this (`GenOptions::greedy_judge`). Greedy decoding (battery,
+saving energy) keeps D51's gate unchanged. Alternatives asked for on demand are never held
+back. Judging by greedy's probability alone (`gate_beam_greedy`) or the beam's own
+(`gate_beam`) stays for measurement. The user chose the trade on 2026-12-25; this replaces
+D51's and D53's "no gate on mains power".
+
+**Why.** D53 left a gate on mains power waiting for another signal, with greedy's first word
+as the candidate. Alone it fails: 43.4% → 42.3% of keystrokes saved for 69.0 → 58.0 wrong
+ghosts per 100 keystrokes, worse on both than greedy decoding with its gate (42.5%, 56.7).
+The likelier of the two is the best gate on the beam so far: 43.0% and 60.7 at 0.05 / 0.10,
+where the beam's own probability at the same wrong ghosts saves 42.3%. (These are Gemma 4 E2B's
+numbers.) The default Qwen3-1.7B, measured on 2026-12-25 with the same bars, agrees at a higher
+price: 43.1% → 42.5% for 70.2 → 61.7, where the beam's own probability gives 42.3% and 62.6.
+So 12% fewer wrong ghosts cost 0.4 to 0.6 points, which on Qwen3-1.7B is about half of what the
+beam gains over ungated greedy decoding (`docs/MEASUREMENTS.md`, "Greedy decoding's first word
+as the beam's gate").
+
+**Hindi pays more.** On Gemma 4 E2B, Hinglish gives 1.2 points for 27% fewer wrong ghosts, a
+trade like English's, but Hindi gives 2.0 points for 21%, no better than what D51 turned down.
+Inside a Devanagari word greedy's probability is often near 0 and no mid-word bar separates
+right from wrong well. So Devanagari words being typed skip the gate (D60).
+
+**Not known.** The bars were picked on the English corpus that measures them. Qwen3-0.6B,
+Qwen3-4B and mid-line suggestions (experimental, off by default) are unmeasured with this gate.
+
+**Cost.** Nothing while greedy's word is among the beams, and one more token per step in the
+batch once it isn't, until that word ends; no visible latency. Not available at the full beam
+width of 8 (the app uses 3), which leaves no sequence free: mid-word suggestions then pass.
+
+## D60. Devanagari words being typed skip the gate on mains power (2026-12-25)
+
+**Decision.** With D59's default gate, a beam search result that finishes a word being typed in
+Devanagari always shows (`words::has_devanagari` on the prompt's fragment, in `confident`).
+After a space or punctuation Hindi keeps the bar of 0.05. Greedy decoding (battery, saving
+energy) and the measurement modes judge Devanagari words as before. The user chose this on
+2026-12-25.
+
+**Why.** On Gemma 4 E2B the gate cost Hindi 2.0 points of keystrokes saved, nearly all of it
+mid-word, where no bar gives a good trade (D59). Replayed with the exemption, Hindi saves
+37.0%, against 35.1% with the full gate and 37.1% with none.
+
+**Cost.** Hindi gives up the gate's benefit with its price: 67.3 wrong ghosts per 100
+keystrokes, against 54.0 with the full gate and 68.5 with none. Showing fewer wrong
+suggestions in Hindi needs another signal.
+
+**Not known.** Other Indic scripts (Bengali, Tamil and so on) may behave the same, but nothing
+has been measured, so they stay gated. D51's gate on battery is unmeasured on Hindi with this
+question in mind.
