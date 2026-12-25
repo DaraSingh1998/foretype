@@ -156,10 +156,11 @@ how many keystrokes were served by `model`, `typeThrough`, `cache`, `details` or
 (`policy:lowConfidence`: held back by the confidence gate). A second line says what the
 user saw (D51): at how many keystrokes a suggestion was on screen, how often its next word
 was right (mid-word and after a word), wrong ghosts per 100 keystrokes, whole suggestions
-right and words per suggestion. It replays with the app's defaults, so the gate (greedy
-only) and the extension bar are on: `--gate 0 --extend 0` replays without them, as before
-D51. `--gate B[,M]`, `--extend X`, `--gate-beam`, `--beam-first`, `--rank-sum` set the D51
-options; `--confidence-log FILE` with `tools/confidence-sweep.py` estimates
+right and words per suggestion. It replays with the app's defaults, so the gate (its
+own bars for beam results, D59) and the extension bar are on: `--gate 0 --extend 0` replays
+without them, as before D51, and `--beam 3 --gate 0` gives the `--beam 3` numbers recorded
+before D59. `--gate B[,M]` (sets the bars for greedy and beam results alike), `--extend X`,
+`--gate-beam`, `--gate-greedy`, `--beam-first`, `--rank-sum` set the D51 and D59 options; `--confidence-log FILE` with `tools/confidence-sweep.py` estimates
 the gate's bars from one ungated run.
 With `--details`, the simulated user takes a fill other than a name only if all of it is
 what comes next (one Tab inserts all of it).

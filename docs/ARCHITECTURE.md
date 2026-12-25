@@ -156,12 +156,14 @@ never while paused.
 - **Debounce**: if `debounce_ms > 0` (the shell sets 80 ms on battery) and the job is
   mid-word, wait that long; a newer keystroke cancels the job.
 - **Complete** → session `set` → emit `suggestion` (`source: model`, `ms`, `prefilled`,
-  `stop`, `confidence`). With the confidence gate (`min_confidence`, `min_confidence_mid_word`
-  above 0, D51) a greedily decoded completion (`Completion::beam` false; beam results only
-  with `gate_beam`) whose first word is less likely than the bar for its position
-  (mid-word when the fragment has letters) is not shown: the session is cleared and a
-  `policy` hide with reason `lowConfidence` goes out instead; a prefetched one below the bar
-  is not cached. A prompt that leaves under 64 tokens of the context free (`GenError::TooLong`)
+  `stop`, `confidence`). With the confidence gate (`confident`) a completion whose first word
+  is less likely than the bar for its position (mid-word when the fragment has letters) is not
+  shown. A greedily decoded one (`Completion::beam` false) is judged by `min_confidence` and
+  `min_confidence_mid_word` (D51); a beam result by `beam_min_confidence` and
+  `beam_min_confidence_mid_word`, mid-word by the likelier of its own first word and greedy
+  decoding's (`Completion::greedy`; `gate_beam_either`, D59). When one is held back, the
+  session is cleared and a `policy` hide with reason `lowConfidence` goes out instead; a
+  prefetched one below the bar is not cached. A prompt that leaves under 64 tokens of the context free (`GenError::TooLong`)
   is run again without its other-apps section (`Prompt::others` bytes at the front), and a
   warm-up likewise.
 - **Old header while the new one prefills** (D47, built-in engine): `plan` tokenizes the
@@ -255,7 +257,12 @@ never while paused.
   search left unfinished can win too; its last word, which may be cut short, is dropped.
   With `beam_first_word` (D51) a phrase whose first word goes on keeps only its best child,
   and the others that start the second word when that child does too: the first word is
-  greedy's and the search only weighs the words after it. Recurrent models stay greedy. With
+  greedy's and the search only weighs the words after it. With `greedy_judge` (D59, on with
+  the gate for beam results) the search also follows greedy decoding's first word, to report
+  its probability as `Completion::greedy`: it reads the logits of the beam with the same tokens
+  while there is one, and otherwise decodes one more token per step in a sequence of its own
+  until that word ends. What the search finds doesn't change, and at the full width of 8 there
+  is no free sequence, so nothing is reported. Recurrent models stay greedy. With
   `GenOptions::alternatives` it also returns the other phrases, best mean first: every
   finished or unfinished phrase but the winner, plus every beam it let go (none of its
   children kept) at a word end, where its own best next token starts a new word
@@ -591,8 +598,10 @@ text}, `disabled_apps`, `enabled_apps`,
 `debounce_ms` (0), `prefetch` (true), `personalize` (false), `personalize_strength` (1),
 `personal_examples` (true), `emoji` (true), `autocorrect` (true), `typo_gate` (true),
 `mid_line` (false), `beam_width` (1), `alternatives` (false), `other_apps_tokens` (512),
-`min_confidence` (0.15) and `min_confidence_mid_word` (0.08: the confidence gate's bars,
-D51), `gate_beam` (false: beam results pass the gate), `beam_first_word` (false),
+`min_confidence` (0.15) and `min_confidence_mid_word` (0.08: the confidence gate's bars for
+greedy results, D51), `beam_min_confidence` (0.05) and `beam_min_confidence_mid_word` (0.10:
+the bars for beam results, D59), `gate_beam_either` (true; false lets every beam result pass),
+`gate_beam` and `gate_beam_greedy` (false: other signals, for measurement), `beam_first_word` (false),
 `beam_rank_by_sum` (false), `extend_min` (0.05).
 
 **UserDetails** (`ft_engine_set_details`): `name`, `email`, `phone`, `company`, `job_title`,

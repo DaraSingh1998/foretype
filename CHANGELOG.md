@@ -5,6 +5,12 @@ the release notes are taken from it.
 
 ## Unreleased
 
+### Fewer wrong suggestions at full speed (2026-12-25)
+- On mains power Foretype now holds back a suggestion when its first word is unlikely, as it
+  already did on battery, with a milder bar. In replays of typed text about 1 in 8 wrong
+  suggestions no longer appears, for 0.6 points less typing saved with the default model
+  (43.1% to 42.5%) and 0.4 with Gemma 4 E2B. Nothing changes on battery.
+
 ## 0.1.13 (2026-10-31)
 
 ### Ghost text after a long time running (2026-10-31)

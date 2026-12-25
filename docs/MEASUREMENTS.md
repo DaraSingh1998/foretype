@@ -1674,3 +1674,7 @@ settings and commands, with the bars left as Gemma's log set them. One run each,
   gate: it saves 0.6 points more, with 1.1 more wrong ghosts.
 - Limits: the bars came from another model's log but the same corpus, so the text itself is
   not held out. Qwen3-0.6B (the default under 12 GB of RAM) and Qwen3-4B are not measured.
+- `--gate-either` at 0.05 / 0.10 became the default for beam results the same day (D59), so the
+  "no gate (mains today)" rows are now `--beam 3 --gate 0`. On `sw-email-*` (3 documents) the
+  new defaults give the same counts as the flags did (`--beam 3`: 43.2%, 334 accepts, 53 held
+  back, 65.2 wrong per 100), and `--beam 1` the same as before the change (42.9%, 329, 91, 62.4).

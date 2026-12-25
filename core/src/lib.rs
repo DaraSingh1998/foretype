@@ -147,16 +147,20 @@ pub struct Settings {
     pub min_confidence: f32,
     /// ...and at least this likely when it finishes a word being typed.
     pub min_confidence_mid_word: f32,
-    /// The gate applies to beam search results too (measurement only: their first-word
-    /// probability is a poor guide, and gating them cost 2 points of keystrokes saved).
-    pub gate_beam: bool,
-    /// The gate judges beam search results by greedy decoding's first word instead
-    /// (`GenOptions::greedy_judge`, `Completion::greedy`; an experiment, off by default).
-    pub gate_beam_greedy: bool,
+    /// The same two bars for a beam search result (D59), whose probability means something
+    /// else: after a space or punctuation...
+    pub beam_min_confidence: f32,
+    /// ...and when it finishes a word being typed.
+    pub beam_min_confidence_mid_word: f32,
     /// The gate judges a beam search result that finishes a word being typed by the likelier
-    /// of its own first word and greedy decoding's, and one after a space or punctuation by its
-    /// own (an experiment, off by default).
+    /// of its own first word and greedy decoding's (`GenOptions::greedy_judge`,
+    /// `Completion::greedy`), and one after a space or punctuation by its own (D59). Off, and
+    /// without the two below, every beam result shows.
     pub gate_beam_either: bool,
+    /// Instead: by its own first word everywhere (measurement only, D51).
+    pub gate_beam: bool,
+    /// Instead: by greedy decoding's first word everywhere (measurement only, D59).
+    pub gate_beam_greedy: bool,
     /// The beam search keeps greedy decoding's first word (`GenOptions::beam_first_word`).
     pub beam_first_word: bool,
     /// Phrases compete by total log-probability (`GenOptions::rank_by_sum`).
@@ -223,9 +227,11 @@ impl Default for Settings {
             other_apps_tokens: 512,
             min_confidence: 0.15,
             min_confidence_mid_word: 0.08,
+            beam_min_confidence: 0.05,
+            beam_min_confidence_mid_word: 0.10,
+            gate_beam_either: true,
             gate_beam: false,
             gate_beam_greedy: false,
-            gate_beam_either: false,
             beam_first_word: false,
             beam_rank_by_sum: false,
             extend_min: 0.05,
@@ -1358,24 +1364,26 @@ fn gen_options(settings: &Settings, mid_line: bool) -> GenOptions {
 
 /// Whether a model suggestion is likely enough to show (D51): its first word against the
 /// bar for finishing a word being typed, or the one for a word after a space or punctuation.
-/// Backends that report no probability always pass, and so do beam search results unless
-/// `gate_beam_greedy` (judged by greedy decoding's first word), `gate_beam_either` (mid-word by
-/// the likelier of the two) or `gate_beam` (by their own).
+/// A beam search result has its own bars and is judged mid-word by the likelier of its own
+/// first word and greedy decoding's (D59, `gate_beam_either`), unless one of the measurement
+/// modes says otherwise. Backends that report no probability always pass.
 fn confident(settings: &Settings, prompt: &Prompt, c: &engine::Completion) -> bool {
     let mid_word = !words::fragment_word(&prompt.fragment).is_empty();
-    let p = if !c.beam {
-        c.confidence
-    } else if settings.gate_beam_greedy {
-        c.greedy
-    } else if settings.gate_beam_either {
-        if mid_word { c.confidence.zip(c.greedy).map(|(own, greedy)| own.max(greedy)) } else { c.confidence }
-    } else if settings.gate_beam {
-        c.confidence
+    let (after, mid, p) = if !c.beam {
+        (settings.min_confidence, settings.min_confidence_mid_word, c.confidence)
     } else {
-        return true;
+        let p = if settings.gate_beam_greedy {
+            c.greedy
+        } else if settings.gate_beam {
+            c.confidence
+        } else if settings.gate_beam_either {
+            if mid_word { c.confidence.zip(c.greedy).map(|(own, greedy)| own.max(greedy)) } else { c.confidence }
+        } else {
+            return true;
+        };
+        (settings.beam_min_confidence, settings.beam_min_confidence_mid_word, p)
     };
-    let bar = if mid_word { settings.min_confidence_mid_word } else { settings.min_confidence };
-    p.is_none_or(|p| p >= bar)
+    p.is_none_or(|p| p >= if mid_word { mid } else { after })
 }
 
 /// The alternatives a completion offers with its text (D50): none unless they were asked for.
@@ -1651,6 +1659,8 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                 let opts = GenOptions {
                     beam_width: settings.beam_width.max(ON_DEMAND_BEAMS),
                     alternatives: true,
+                    // Asked for, so never held back: nothing to judge.
+                    greedy_judge: false,
                     ..gen_options(&settings, !job.prompt.suffix.is_empty())
                 };
                 let (result, _, _) = serve(engine, &shared, &job, &opts, &cancel, &mut live, &mut background);
@@ -2468,10 +2478,11 @@ mod tests {
         assert!(c.shared.track.lock().unwrap().is_none());
     }
 
-    /// The gate (D51) holds back an unlikely greedy suggestion with the bar for its position,
-    /// and leaves beam results and backends without probabilities alone.
+    /// The gate holds back an unlikely suggestion with the bar for its position: greedy ones by
+    /// D51's bars, beam results by their own and D59's signal. Backends without probabilities
+    /// always pass.
     #[test]
-    fn the_confidence_gate_judges_greedy_suggestions_only() {
+    fn the_confidence_gate_judges_greedy_and_beam_suggestions_by_their_own_bars() {
         let s = Settings::default();
         let c = |p: Option<f32>, beam: bool| engine::Completion { text: " word".into(), confidence: p, beam, ..Default::default() };
         let after = Prompt::plain("Thanks for", " ");
@@ -2480,23 +2491,28 @@ mod tests {
         assert!(confident(&s, &after, &c(Some(0.15), false)));
         assert!(confident(&s, &mid, &c(Some(0.12), false)));
         assert!(!confident(&s, &mid, &c(Some(0.05), false)));
-        assert!(confident(&s, &after, &c(Some(0.01), true)));
-        assert!(!confident(&Settings { gate_beam: true, ..s.clone() }, &after, &c(Some(0.01), true)));
-        // Judged by greedy decoding's first word: the phrase's own probability doesn't count.
-        let by_greedy = Settings { gate_beam_greedy: true, ..s.clone() };
+        // A beam result, by default: the likelier of the two mid-word, its own after a space.
         let judged = |own: f32, greedy: Option<f32>| engine::Completion { greedy, ..c(Some(own), true) };
+        assert!(confident(&s, &mid, &judged(0.01, Some(0.10))));
+        assert!(confident(&s, &mid, &judged(0.10, Some(0.01))));
+        assert!(!confident(&s, &mid, &judged(0.09, Some(0.09))));
+        assert!(confident(&s, &after, &judged(0.05, Some(0.0))));
+        assert!(!confident(&s, &after, &judged(0.04, Some(0.9))));
+        // Not judged (the full beam width): mid-word it passes.
+        assert!(confident(&s, &mid, &judged(0.01, None)));
+        // Off: every beam result shows, and greedy ones are still judged.
+        let off = Settings { gate_beam_either: false, ..s.clone() };
+        assert!(confident(&off, &mid, &judged(0.01, Some(0.01))));
+        assert!(confident(&off, &after, &judged(0.01, Some(0.01))));
+        assert!(!confident(&off, &after, &c(Some(0.12), false)));
+        // The measurement modes take over from the default signal, with the beam's bars.
+        let own = Settings { gate_beam: true, ..s.clone() };
+        assert!(!confident(&own, &mid, &judged(0.09, Some(0.9))));
+        let by_greedy = Settings { gate_beam_greedy: true, ..s.clone() };
         assert!(confident(&by_greedy, &after, &judged(0.01, Some(0.4))));
-        assert!(!confident(&by_greedy, &after, &judged(0.9, Some(0.12))));
-        assert!(confident(&by_greedy, &mid, &judged(0.01, Some(0.12))));
+        assert!(!confident(&by_greedy, &after, &judged(0.9, Some(0.04))));
         assert!(!confident(&by_greedy, &mid, &judged(0.9, Some(0.0))));
         assert!(confident(&by_greedy, &after, &judged(0.01, None)));
-        assert!(!confident(&by_greedy, &after, &c(Some(0.12), false)));
-        // Judged by either: the likelier one mid-word, the phrase's own after a space.
-        let either = Settings { gate_beam_either: true, ..s.clone() };
-        assert!(confident(&either, &mid, &judged(0.01, Some(0.12))));
-        assert!(confident(&either, &mid, &judged(0.12, Some(0.01))));
-        assert!(!confident(&either, &mid, &judged(0.05, Some(0.05))));
-        assert!(!confident(&either, &after, &judged(0.12, Some(0.9))));
         assert!(confident(&s, &after, &c(None, false)));
         assert!(confident(&Settings { min_confidence: 0.0, ..s }, &after, &c(Some(0.0), false)));
     }

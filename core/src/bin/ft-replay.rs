@@ -79,11 +79,13 @@
 //!       types with those custom instructions (corpus apps such as "Mail" stand in for their
 //!       bundle IDs); without either, with none.
 //!   Confidence gate and phrase search (D51; the app's defaults unless set): --gate B[,M]
-//!       shows a greedy suggestion only when its first word is at least B likely after a space
-//!       or punctuation and M likely mid-word (M defaults to B; default 0.15,0.08; --gate 0
-//!       turns it off), --gate-beam gates beam search results too, by their own first word,
-//!       --gate-greedy by greedy decoding's (logged as "g") and --gate-either mid-word by the
-//!       likelier of the two; --beam-first keeps greedy's first word in the beam search;
+//!       shows a suggestion only when its first word is at least B likely after a space or
+//!       punctuation and M likely mid-word (M defaults to B; default 0.15,0.08 for greedy
+//!       results and 0.05,0.10 for beam search results; --gate 0 turns it off for both). Beam
+//!       results are judged mid-word by the likelier of their own first word and greedy
+//!       decoding's (D59; --gate-either names this default), --gate-beam by their own alone,
+//!       --gate-greedy by greedy decoding's alone (logged as "g"); --beam-first keeps greedy's
+//!       first word in the beam search;
 //!       --rank-sum ranks phrases by total instead of mean log-probability; --extend X cuts
 //!       words after the first that are less than X likely (default 0.05; --extend 0 keeps all). --confidence-log FILE writes one
 //!       JSON line per keystroke showing a model suggestion (its first word's probability, mid-word
@@ -1270,7 +1272,8 @@ fn main() {
     let length_words: usize = flag("--words").and_then(|s| s.parse().ok()).unwrap_or(4);
     let beam_width: usize = flag("--beam").and_then(|s| s.parse().ok()).unwrap_or(1);
     // --gate B[,M]: the confidence gate's bars after a word and mid-word (M defaults to B;
-    // --gate 0 turns it off). Without it, the app's defaults.
+    // --gate 0 turns it off), for greedy and beam results alike. Without it, the app's defaults,
+    // which differ between the two (D59).
     let d = Settings::default();
     let gate: Vec<f32> = flag("--gate").map(|s| s.split(',').map(|x| x.parse().expect("--gate B[,M]")).collect()).unwrap_or_default();
     let mut settings = Settings {
@@ -1280,9 +1283,11 @@ fn main() {
         alternatives: has("--alternatives"),
         min_confidence: gate.first().copied().unwrap_or(d.min_confidence),
         min_confidence_mid_word: gate.get(1).or(gate.first()).copied().unwrap_or(d.min_confidence_mid_word),
+        beam_min_confidence: gate.first().copied().unwrap_or(d.beam_min_confidence),
+        beam_min_confidence_mid_word: gate.get(1).or(gate.first()).copied().unwrap_or(d.beam_min_confidence_mid_word),
+        // The signal for beam results: the default (D59) unless one of these names another.
         gate_beam: has("--gate-beam"),
         gate_beam_greedy: has("--gate-greedy"),
-        gate_beam_either: has("--gate-either"),
         beam_first_word: has("--beam-first"),
         beam_rank_by_sum: has("--rank-sum"),
         phrases: !has("--no-phrases"),
