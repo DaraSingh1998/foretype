@@ -1181,7 +1181,7 @@ as the beam's gate").
 **Hindi pays more.** On Gemma 4 E2B, Hinglish gives 1.2 points for 27% fewer wrong ghosts, a
 trade like English's, but Hindi gives 2.0 points for 21%, no better than what D51 turned down.
 Inside a Devanagari word greedy's probability is often near 0 and no mid-word bar separates
-right from wrong well. Open: whether Devanagari words being typed should skip the gate.
+right from wrong well. So Devanagari words being typed skip the gate (D60).
 
 **Not known.** The bars were picked on the English corpus that measures them. Qwen3-0.6B,
 Qwen3-4B and mid-line suggestions (experimental, off by default) are unmeasured with this gate.
@@ -1189,3 +1189,23 @@ Qwen3-4B and mid-line suggestions (experimental, off by default) are unmeasured 
 **Cost.** Nothing while greedy's word is among the beams, and one more token per step in the
 batch once it isn't, until that word ends; no visible latency. Not available at the full beam
 width of 8 (the app uses 3), which leaves no sequence free: mid-word suggestions then pass.
+
+## D60. Devanagari words being typed skip the gate on mains power (2026-12-25)
+
+**Decision.** With D59's default gate, a beam search result that finishes a word being typed in
+Devanagari always shows (`words::has_devanagari` on the prompt's fragment, in `confident`).
+After a space or punctuation Hindi keeps the bar of 0.05. Greedy decoding (battery, saving
+energy) and the measurement modes judge Devanagari words as before. The user chose this on
+2026-12-25.
+
+**Why.** On Gemma 4 E2B the gate cost Hindi 2.0 points of keystrokes saved, nearly all of it
+mid-word, where no bar gives a good trade (D59). Replayed with the exemption, Hindi saves
+37.0%, against 35.1% with the full gate and 37.1% with none.
+
+**Cost.** Hindi gives up the gate's benefit with its price: 67.3 wrong ghosts per 100
+keystrokes, against 54.0 with the full gate and 68.5 with none. Showing fewer wrong
+suggestions in Hindi needs another signal.
+
+**Not known.** Other Indic scripts (Bengali, Tamil and so on) may behave the same, but nothing
+has been measured, so they stay gated. D51's gate on battery is unmeasured on Hindi with this
+question in mind.

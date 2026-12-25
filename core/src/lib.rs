@@ -154,8 +154,9 @@ pub struct Settings {
     pub beam_min_confidence_mid_word: f32,
     /// The gate judges a beam search result that finishes a word being typed by the likelier
     /// of its own first word and greedy decoding's (`GenOptions::greedy_judge`,
-    /// `Completion::greedy`), and one after a space or punctuation by its own (D59). Off, and
-    /// without the two below, every beam result shows.
+    /// `Completion::greedy`), and one after a space or punctuation by its own (D59). One that
+    /// finishes a word being typed in Devanagari always shows (D60). Off, and without the two
+    /// below, every beam result shows.
     pub gate_beam_either: bool,
     /// Instead: by its own first word everywhere (measurement only, D51).
     pub gate_beam: bool,
@@ -1366,7 +1367,8 @@ fn gen_options(settings: &Settings, mid_line: bool) -> GenOptions {
 /// bar for finishing a word being typed, or the one for a word after a space or punctuation.
 /// A beam search result has its own bars and is judged mid-word by the likelier of its own
 /// first word and greedy decoding's (D59, `gate_beam_either`), unless one of the measurement
-/// modes says otherwise. Backends that report no probability always pass.
+/// modes says otherwise. Inside a Devanagari word no bar separates right from wrong well
+/// enough, so such a beam result passes (D60). Backends that report no probability always pass.
 fn confident(settings: &Settings, prompt: &Prompt, c: &engine::Completion) -> bool {
     let mid_word = !words::fragment_word(&prompt.fragment).is_empty();
     let (after, mid, p) = if !c.beam {
@@ -1377,6 +1379,9 @@ fn confident(settings: &Settings, prompt: &Prompt, c: &engine::Completion) -> bo
         } else if settings.gate_beam {
             c.confidence
         } else if settings.gate_beam_either {
+            if mid_word && words::has_devanagari(&prompt.fragment) {
+                return true;
+            }
             if mid_word { c.confidence.zip(c.greedy).map(|(own, greedy)| own.max(greedy)) } else { c.confidence }
         } else {
             return true;
@@ -2500,6 +2505,13 @@ mod tests {
         assert!(!confident(&s, &after, &judged(0.04, Some(0.9))));
         // Not judged (the full beam width): mid-word it passes.
         assert!(confident(&s, &mid, &judged(0.01, None)));
+        // Finishing a Devanagari word, a beam result always shows (D60); after a space it is
+        // judged, and so are greedy decoding's and a Latin word's in a Hindi sentence.
+        let hindi = Prompt::plain("आपकी मदद के लिए", " धन्");
+        assert!(confident(&s, &hindi, &judged(0.01, Some(0.0))));
+        assert!(!confident(&s, &hindi, &c(Some(0.05), false)));
+        assert!(!confident(&s, &Prompt::plain("आपकी मदद के लिए", " "), &judged(0.04, Some(0.9))));
+        assert!(!confident(&s, &Prompt::plain("आपकी मदद के लिए", " tha"), &judged(0.01, Some(0.0))));
         // Off: every beam result shows, and greedy ones are still judged.
         let off = Settings { gate_beam_either: false, ..s.clone() };
         assert!(confident(&off, &mid, &judged(0.01, Some(0.01))));
@@ -2508,6 +2520,7 @@ mod tests {
         // The measurement modes take over from the default signal, with the beam's bars.
         let own = Settings { gate_beam: true, ..s.clone() };
         assert!(!confident(&own, &mid, &judged(0.09, Some(0.9))));
+        assert!(!confident(&own, &hindi, &judged(0.09, Some(0.9))));
         let by_greedy = Settings { gate_beam_greedy: true, ..s.clone() };
         assert!(confident(&by_greedy, &after, &judged(0.01, Some(0.4))));
         assert!(!confident(&by_greedy, &after, &judged(0.9, Some(0.04))));

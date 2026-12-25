@@ -161,7 +161,8 @@ never while paused.
   shown. A greedily decoded one (`Completion::beam` false) is judged by `min_confidence` and
   `min_confidence_mid_word` (D51); a beam result by `beam_min_confidence` and
   `beam_min_confidence_mid_word`, mid-word by the likelier of its own first word and greedy
-  decoding's (`Completion::greedy`; `gate_beam_either`, D59). When one is held back, the
+  decoding's (`Completion::greedy`; `gate_beam_either`, D59), except that one finishing a
+  Devanagari word passes (D60). When one is held back, the
   session is cleared and a `policy` hide with reason `lowConfidence` goes out instead; a
   prefetched one below the bar is not cached. A prompt that leaves under 64 tokens of the context free (`GenError::TooLong`)
   is run again without its other-apps section (`Prompt::others` bytes at the front), and a

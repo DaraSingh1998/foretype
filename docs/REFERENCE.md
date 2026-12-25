@@ -291,7 +291,8 @@ as Japanese, is cut anywhere).
   screen at 71 of every 100 keystrokes; with the gate, 58, for 0.4 points of keystrokes saved
   (D51). At full speed it is 5% (10% when it finishes a word, judged by the 3-phrase search's
   probability or greedy decoding's, whichever is higher): 70 of every 100 become 62, for 0.6
-  points (D59).
+  points (D59). At full speed a suggestion that finishes a word you are typing in Devanagari
+  always shows, because the gate cost Hindi too much there (D60).
 - **Mid-line** (experimental, off): up to three words in a card under the caret when text
   follows it on the line.
 - In **VS Code, Cursor and Windsurf** only chat inputs get suggestions; the code editor

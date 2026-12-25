@@ -1691,6 +1691,7 @@ Gemma 4 E2B Q4_K_M, the model recommended to these writers, on `eval/corpus-hing
 | Hinglish | on | 29.0% | 496 | 556 | 75.7% | 25.4% (31.2 / 6.0) | 56.5 | 10.1% | 139 / 190 ms |
 | Hindi | off | 37.1% | 809 | – | 96.4% | 28.9% (36.7 / 5.6) | 68.5 | 11.5% | 146 / 213 ms |
 | Hindi | on | 35.1% | 772 | 501 | 79.8% | 32.3% (40.5 / 9.7) | 54.0 | 12.6% | 139 / 187 ms |
+| Hindi | on, Devanagari words being typed exempt (D60, the default since) | 37.0% | 808 | 37 | 95.1% | 29.2% (36.7 / 5.6) | 67.3 | 11.6% | 147 / 211 ms |
 
 - **Hinglish: a bigger dose of the English trade.** 27% fewer wrong ghosts for 1.2 points: 17
   fewer wrong ghosts per 100 keystrokes for each point, between English on Qwen3-1.7B (14) and
@@ -1707,11 +1708,16 @@ Gemma 4 E2B Q4_K_M, the model recommended to these writers, on `eval/corpus-hing
   within 0.01 of a real greedy run at 115 of 130 shared positions, and at the 24 zeros where
   that run showed something, its word was wrong and at most 1.6% likely. (The judge reports 0
   when the search ends before greedy has retyped the fragment.)
+- **With Devanagari words being typed exempt (D60)** Hindi gets its typing back (37.0%, one
+  accept short of no gate) and nearly all its wrong ghosts too: 67.3 per 100 keystrokes, 2%
+  fewer than with no gate. The gate holds back 37 suggestions instead of 501, so for Hindi it
+  is close to off. The other corpora hold no Devanagari, so the exemption can't reach them;
+  `sw-email-1` and `hng-email-1` replay with identical counts on the builds before and after.
 - Limits: small corpora by one author, one run each, Gemma 4 E2B only.
 
 ```bash
 for c in corpus-hinglish corpus-hi; do
   $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/$c.jsonl --beam 3 --gate 0 --gate-greedy --confidence-log /tmp/$c.jsonl
-  $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/$c.jsonl --beam 3
+  $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/$c.jsonl --beam 3   # Hindi's 35.1% row: commit 75c4694
 done
 ```

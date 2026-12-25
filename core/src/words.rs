@@ -17,6 +17,12 @@ pub fn is_letter(c: char) -> bool {
         || matches!(cp, 0x0951..=0x0954 | 0x0D3B | 0x0DCA | 0x200C | 0x200D)
 }
 
+/// Whether text is written in Devanagari (Hindi, Marathi, Nepali), going by any character
+/// of the script's block in it.
+pub fn has_devanagari(s: &str) -> bool {
+    s.chars().any(|c| ('\u{0900}'..='\u{097F}').contains(&c))
+}
+
 /// Splits the text before the caret into a stable committed prefix and the fragment the
 /// model has to continue.
 ///
