@@ -159,8 +159,8 @@ are kept for if that changes; the core stays portable.
   word. The beam's low-probability first words are right more often than greedy's because
   it picks them for the words after, so the gate needs another signal there.
   Greedy's first word alone isn't it, but the likelier of the two mid-word is the best so far
-  (D59, `feat/greedy-gate`, off by default: −0.4 points for 12% fewer wrong ghosts on Gemma 4
-  E2B); left: measure it on Qwen3-1.7B and decide. A model trained for fill-in-the-middle, so
+  (D59, `feat/greedy-gate`, off by default: 12% fewer wrong ghosts for 0.4 points on Gemma 4
+  E2B and 0.6 on Qwen3-1.7B); left: decide whether to switch it on. A model trained for fill-in-the-middle, so
   mid-line can use the rest of the line (Qwen3's FIM tokens don't work on prose). (Beam search, the typo gate, emoji,
   autocorrect and mid-line landed in `feat/quality`.)
 - **Compatibility**: the compatibility sweep above (Cursor and Windsurf labels,

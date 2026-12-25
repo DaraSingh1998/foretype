@@ -1634,9 +1634,9 @@ judges the beam's suggestion by it. Bars are after a word / mid-word.
   positions both runs logged. It didn't change what the search finds, and latency didn't
   visibly change (builds may have run during the first of the ungated runs; the row above is
   the second).
-- Limits: one model (the default Qwen3-1.7B isn't installed on this Mac), one run each
-  (identical runs differ by about 0.1 point), and the bars of `--gate-either` were picked on
-  the corpus they are measured on. The D51 rows are from October's build.
+- Limits: one run each (identical runs differ by about 0.1 point), and the bars of
+  `--gate-either` were picked on the corpus they are measured on. The D51 rows are from
+  October's build.
 
 ```bash
 R=core/target/release/ft-replay; M="$HOME/Library/Application Support/Foretype/Models"
@@ -1645,3 +1645,32 @@ $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.15,
 $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.05,0.10 --gate-either
 $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus.jsonl --beam 3 --gate 0.05,0.025 --gate-beam
 ```
+
+### The default model: Qwen3-1.7B (2026-12-25)
+
+Qwen3-1.7B-Base Q4_K_M from the catalog source (SHA-256 checked), the same build, corpus,
+settings and commands, with the bars left as Gemma's log set them. One run each, on mains power:
+
+| Run | Saved | Accepts | Held back | Shown at | Next word right (mid / after) | Wrong per 100 keys | Whole right | Model p50 / p90 |
+|---|---:|---:|---:|---:|---|---:|---:|---:|
+| no gate (mains today), greedy only logged | 43.1% | 2,031 | – | 98.3% | 28.6% (36.2 / 5.5) | 70.2 | 9.7% | 102 / 147 ms |
+| `--gate-greedy`, 0.15 / 0.08 | 42.1% | 2,001 | 903 | 86.0% | 31.6% (39.0 / 6.3) | 58.9 | 10.8% | 97 / 140 ms |
+| `--gate-either`, 0.05 / 0.10 | **42.5%** | 2,019 | 652 | 89.4% | 30.9% (38.9 / 6.2) | **61.7** | 10.6% | 96 / 118 ms |
+| `--gate-beam` (own probability), 0.05 / 0.025 | 42.3% | 1,985 | 638 | 89.6% | 30.2% (37.9 / 6.7) | 62.6 | 10.3% | 92 / 124 ms |
+| D51, for comparison: `--gate-beam`, 0.15 / 0.08 | 41.0% | 1,942 | | 78.4% | 33.1% (40.7 / 7.4) | 52.5 | 11.4% | 102 / 151 ms |
+| D51, for comparison: greedy decoding, gate 0.15 / 0.08 | 41.5% | 1,974 | | 84.4% | 31.5% (38.2 / 8.5) | 57.8 | 8.8% | 81 / 106 ms |
+
+- The ungated run gives October's numbers exactly (43.1%, 2,031 accepts, 70.2), so the D51
+  rows compare directly.
+- **`--gate-either` holds up at a somewhat higher price**: 12% fewer wrong ghosts, as on Gemma,
+  for 0.6 points instead of 0.4. That is about half of what the beam gains over ungated greedy
+  decoding here (41.9% → 43.1%).
+- **Its lead over the beam's own probability is smaller**: 0.2 points more saved and 0.9 fewer
+  wrong ghosts, against 0.7 points on Gemma. The ungated log (2,956 fresh suggestions) shows
+  the same order more clearly: at 5% of right suggestions lost mid-word, the likelier of the
+  two removes 32% of the wrong ones, the beam's own 22%, greedy's 19%.
+- **Greedy's probability alone** removes the most (16% fewer wrong ghosts) for the most
+  (1.0 point). Unlike on Gemma it isn't worse on both counts than greedy decoding with its
+  gate: it saves 0.6 points more, with 1.1 more wrong ghosts.
+- Limits: the bars came from another model's log but the same corpus, so the text itself is
+  not held out. Qwen3-0.6B (the default under 12 GB of RAM) and Qwen3-4B are not measured.

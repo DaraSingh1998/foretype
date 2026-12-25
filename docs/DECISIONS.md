@@ -1151,7 +1151,7 @@ checker until the next launch: every call then counts as a failure.
 
 ## D59. Gating the beam by greedy decoding's first word: a prototype, off by default (2026-12-24)
 
-(D58 is on `feat/hindi-model-recommendation`.)
+(D58 is on `main`, merged after this branch was cut.)
 
 **Decision.** The beam search can follow greedy decoding's first word beside its own phrases
 (`GenOptions::greedy_judge`) and the confidence gate can use it, in two ways kept for
@@ -1163,10 +1163,12 @@ off; mains power still shows every beam suggestion.
 as the candidate. Alone it fails: 43.4% → 42.3% of keystrokes saved for 69.0 → 58.0 wrong
 ghosts per 100 keystrokes, worse on both than greedy decoding with its gate (42.5%, 56.7).
 The likelier of the two is the best gate on the beam so far: 43.0% and 60.7 at 0.05 / 0.10,
-where the beam's own probability at the same wrong ghosts saves 42.3%. It is not switched on
-because it was measured on Gemma 4 E2B only, not on the default Qwen3-1.7B, and its bars were
-picked on the corpus that measures them (`docs/MEASUREMENTS.md`, "Greedy decoding's first word
-as the beam's gate").
+where the beam's own probability at the same wrong ghosts saves 42.3%. (These are Gemma 4 E2B's
+numbers.) The default Qwen3-1.7B, measured on 2026-12-25 with the same bars, agrees at a higher
+price: 43.1% → 42.5% for 70.2 → 61.7, where the beam's own probability gives 42.3% and 62.6.
+It stays off until the trade is decided: 12% fewer wrong ghosts for 0.4 to 0.6 points. The bars
+were picked on the corpus that measures them, and Qwen3-0.6B and Qwen3-4B are unmeasured
+(`docs/MEASUREMENTS.md`, "Greedy decoding's first word as the beam's gate").
 
 **Cost.** None while off. On, nothing while greedy's word is among the beams, and one more
 token per step in the batch once it isn't, until that word ends; no visible latency. Not
