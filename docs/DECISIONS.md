@@ -1270,7 +1270,8 @@ before the fix shows (`docs/MEASUREMENTS.md`). Server backends and Apple's model
 words, so they keep D25's rules.
 
 **Not known.** Measured on Gemma 4 E2B only. The author of the Hindi list had seen the Hinglish
-corpus, so its results may be a little optimistic. Not yet tried in a real app.
+corpus, so its results may be a little optimistic. Tried in one real app, TextEdit
+(`scripts/e2e-spelling.sh`, 2026-12-27, every step passed).
 
 ## D62. The word the user habitually writes next steers the model, except in Hinglish (2026-12-27)
 
