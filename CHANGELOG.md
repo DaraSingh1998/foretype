@@ -5,6 +5,8 @@ the release notes are taken from it.
 
 ## Unreleased
 
+## 0.1.16 (2026-12-27)
+
 ### Autocorrect after a spell checker stall (2026-12-27)
 - When the macOS spell checker timed out without saying so, Foretype took its empty answer for
   "spelled right" and could leave that word uncorrected until it was restarted. Such an answer
