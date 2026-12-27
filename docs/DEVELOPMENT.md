@@ -277,11 +277,13 @@ The scripts start `mac/.build/release/Foretype` with `FORETYPE_DEBUG=1` and
 aborts after 2 s.
 
 - `e2e-textedit.sh`: new unsaved document with `scripts/fixtures/email.txt`; checks Tab ×2,
-  accept-all, mid-word completion, Esc then a real Tab, Option+Tab. Writes
-  `build/e2e/result.txt` and `build/e2e/foretype.log`. Expected document tail:
-  `My suggestion is that we do the first part Thanks again for the notes, Let me\t know\t`
-  with the 1.7B model (greedy decoding is deterministic). `FORETYPE_INSERTION=paste`
-  repeats it through paste insertion. `WINDOW_BOUNDS=LEFT,TOP,RIGHT,BOTTOM` (global points)
+  accept-all, mid-word completion, Esc then a real Tab, Option+Tab, and prints ok or FAIL for
+  each (exit 1 when one fails, 3 when focus left TextEdit). Writes `build/e2e/result.txt` and
+  `build/e2e/foretype.log`. The typed line repeats a phrase of the email, so its next words
+  are near certain and pass the confidence gate (D59). It captures no screen: a development
+  binary started from a terminal or an agent makes macOS ask about screen recording in that
+  program's name, and the dialog takes focus. `SHOTS=1` adds screenshots.
+  `FORETYPE_INSERTION=paste` repeats it through paste insertion. `WINDOW_BOUNDS=LEFT,TOP,RIGHT,BOTTOM` (global points)
   moves the document window, e.g. `100,-900,1000,-450` onto a display above the main one;
   the log's `show=inline at X,Y` should equal `caret=… X,Y`. The screenshots use TextEdit's
   `window 1`, which can be the empty Untitled window TextEdit opens at launch; trust the log.
