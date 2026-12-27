@@ -5,6 +5,8 @@ the release notes are taken from it.
 
 ## Unreleased
 
+## 0.1.15 (2026-12-27)
+
 ### Better autocorrect, and no more finished misspellings (2026-12-27)
 - When you mistype a word, Foretype now offers the word you meant instead of finishing the
   mistake: "recie" gives "receive", often before you reach the end of the word. It picks the
