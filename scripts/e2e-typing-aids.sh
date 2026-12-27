@@ -28,8 +28,11 @@ defaults write Foretype midLine -bool true
 # Append mode: the step markers below go into the same file without being overwritten.
 FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS=com.apple.TextEdit "$BIN" >>"$LOG" 2>&1 &
 FT=$!
+# The test's own window, by id: nothing else is ever closed. Not by document name, which macOS
+# changes while an unsaved document is being written ("Untitled 2" gets a title from its text).
+WIN=""
 cleanup() {
-  osascript -e 'tell application "TextEdit" to if (count of documents) > 0 then close document 1 saving no' >/dev/null 2>&1
+  [ -n "$WIN" ] && osascript -e "tell application \"TextEdit\" to close window id $WIN saving no" >/dev/null 2>&1
   kill "$FT" 2>/dev/null
   defaults delete Foretype midLine 2>/dev/null
 }
@@ -37,8 +40,10 @@ trap cleanup EXIT
 for _ in $(seq 60); do grep -q "engine ready" "$LOG" && break; sleep 0.5; done
 grep -q "engine ready" "$LOG" || { echo "engine did not start"; exit 1; }
 
-osascript -e 'tell application "TextEdit"' -e 'activate' -e 'make new document' \
-  -e 'set text of document 1 to "Notes from the planning call."' -e 'end tell' >/dev/null
+WIN=$(osascript -e 'tell application "TextEdit"' -e 'activate' \
+  -e 'set n to name of (make new document with properties {text:"Notes from the planning call."})' \
+  -e 'get id of first window whose name is n' -e 'end tell')
+[ -n "$WIN" ] || { echo "no new document"; exit 1; }
 open -a TextEdit
 for _ in $(seq 25); do [ "$("$DRIVE" front)" = "com.apple.TextEdit" ] && break; sleep 0.2; done
 sleep 0.8
@@ -49,9 +54,9 @@ front() {
 TE=$("$DRIVE" front-pid)
 mark() { echo "=== $1" >>"$LOG"; echo "=== $1"; }
 since() { awk -v m="=== $1" 'f; $0 == m {f=1}' "$LOG"; }
-doc() { osascript -e 'tell application "TextEdit" to get text of document 1'; }
+doc() { osascript -e "tell application \"TextEdit\" to get text of document of window id $WIN"; }
 shot() {
-  local b; b=$(osascript -e 'tell application "TextEdit" to get bounds of window 1' | tr -d ' ')
+  local b; b=$(osascript -e "tell application \"TextEdit\" to get bounds of window id $WIN" | tr -d ' ')
   IFS=, read -r x1 y1 x2 y2 <<<"$b"
   screencapture -x -R"$x1,$y1,$((x2 - x1)),$((y2 - y1 + 60))" "$OUT/$1.png" 2>/dev/null || true
 }
@@ -83,9 +88,9 @@ check "no suggestion for zqxwv (last event a policy hide)" 'since "3 typo gate" 
 mark "4 mid-line"
 # A word cut out of a sentence: the caret goes after "should" (no keystrokes) and the
 # first letter of the missing word is typed.
-osascript -e 'tell application "TextEdit" to set text of document 1 to "We should the meeting to Thursday."' >/dev/null
+osascript -e "tell application \"TextEdit\" to set text of document of window id $WIN to \"We should the meeting to Thursday.\"" >/dev/null
 sleep 0.5
-front; "$DRIVE" caret "$TE" "Untitled" 9 || echo "could not place the caret"
+front; "$DRIVE" caret "$TE" "$(osascript -e "tell application \"TextEdit\" to get name of window id $WIN")" 9 || echo "could not place the caret"
 sleep 0.5
 front; "$DRIVE" type " m" 150 || exit 3
 sleep 1.5; shot 4-midline

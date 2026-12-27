@@ -31,16 +31,21 @@ FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS=com.apple.TextEdit \
   FORETYPE_ABOUT_YOU="{\"name\":\"Priya Raman\",\"email\":\"$EMAIL\",\"phone\":\"+91 98765 43210\",\"in_prompt\":false}" \
   "$BIN" >>"$LOG" 2>&1 &
 FT=$!
+# The test's own window, by id: nothing else is ever closed. Not by document name, which macOS
+# changes while an unsaved document is being written ("Untitled 2" gets a title from its text).
+WIN=""
 cleanup() {
-  osascript -e 'tell application "TextEdit" to if (count of documents) > 0 then close document 1 saving no' >/dev/null 2>&1
+  [ -n "$WIN" ] && osascript -e "tell application \"TextEdit\" to close window id $WIN saving no" >/dev/null 2>&1
   kill "$FT" 2>/dev/null
 }
 trap cleanup EXIT
 for _ in $(seq 60); do grep -q "engine ready" "$LOG" && break; sleep 0.5; done
 grep -q "engine ready" "$LOG" || { echo "engine did not start"; exit 1; }
 
-osascript -e 'tell application "TextEdit"' -e 'activate' -e 'make new document' \
-  -e 'set text of document 1 to "Notes from the planning call."' -e 'end tell' >/dev/null
+WIN=$(osascript -e 'tell application "TextEdit"' -e 'activate' \
+  -e 'set n to name of (make new document with properties {text:"Notes from the planning call."})' \
+  -e 'get id of first window whose name is n' -e 'end tell')
+[ -n "$WIN" ] || { echo "no new document"; exit 1; }
 open -a TextEdit
 for _ in $(seq 25); do [ "$("$DRIVE" front)" = "com.apple.TextEdit" ] && break; sleep 0.2; done
 sleep 0.8
@@ -50,9 +55,9 @@ front() {
 }
 mark() { echo "=== $1" >>"$LOG"; echo "=== $1"; }
 since() { awk -v m="=== $1" 'f; $0 == m {f=1}' "$LOG"; }
-doc() { osascript -e 'tell application "TextEdit" to get text of document 1'; }
+doc() { osascript -e "tell application \"TextEdit\" to get text of document of window id $WIN"; }
 shot() {
-  local b; b=$(osascript -e 'tell application "TextEdit" to get bounds of window 1' | tr -d ' ')
+  local b; b=$(osascript -e "tell application \"TextEdit\" to get bounds of window id $WIN" | tr -d ' ')
   IFS=, read -r x1 y1 x2 y2 <<<"$b"
   screencapture -x -R"$x1,$y1,$((x2 - x1)),$((y2 - y1 + 60))" "$OUT/$1.png" 2>/dev/null || true
 }

@@ -35,7 +35,9 @@ idle() { ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {printf "%d", $NF/1000000000;
 until [ "$(idle)" -ge "$IDLE" ]; do sleep 1; done
 echo "user idle; starting at $(date +%T)"
 
-FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS=com.apple.Terminal "$BIN" >"$LOG" 2>&1 &
+# Appending (>>): otherwise the app writes at its own offset, over the marks added below.
+: >"$LOG"
+FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS=com.apple.Terminal "$BIN" >>"$LOG" 2>&1 &
 FT=$!
 cleanup() {
   [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null

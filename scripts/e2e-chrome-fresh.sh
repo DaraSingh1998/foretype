@@ -32,7 +32,9 @@ BEFORE="$("$DRIVE" front-pid)"
 PROFILE="$(mktemp -d -t foretype-chrome)"
 "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --new-window "$PAGE" >/dev/null 2>&1 &
 CH=$!
-FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS="$CH" "$BIN" >"$LOG" 2>&1 &
+# Appending (>>): otherwise the app writes at its own offset, over the marks added below.
+: >"$LOG"
+FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS="$CH" "$BIN" >>"$LOG" 2>&1 &
 FT=$!
 cleanup() {
   kill "$FT" 2>/dev/null; wait "$FT" 2>/dev/null
