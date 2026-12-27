@@ -27,6 +27,9 @@ English (only the app name reaches the prompt):
   words, 3,632 characters: WhatsApp, Slack, Teams and Messages chats, two informal emails,
   a to-do note and a review, with the common spellings (`hai`, `nahi`, `kya`, `toh`,
   `achha`) and ASCII punctuation.
+- `corpus-hinglish-2.jsonl`: 10 more of the same kind, 395 words, 2,057 characters, written on
+  2026-12-27 to check a change on text it had not been tried on (D63). Some chats use clipped
+  spellings (`kr`, `rha`, `bs`).
 
     core/target/release/ft-replay MODEL.gguf --corpus eval/corpus-hi.jsonl
     core/target/release/ft-replay MODEL.gguf --corpus eval/corpus-hinglish.jsonl
