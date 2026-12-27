@@ -13,7 +13,9 @@ import CForetypeSpell
 /// The checker can raise (a stalled spell server: NSXPCSpellServerTimeoutException), so every
 /// call goes through `FTSpellGuard` and `ask`: a failure leaves the snapshot's verdicts empty,
 /// which the core treats as "not checked", is never cached, and keeps `ask` away from the
-/// checker for a while, since each timeout holds up the AX thread.
+/// checker for a while, since each timeout holds up the AX thread. It can also time out without
+/// raising and answer as if nothing were wrong ("adress" is fine, no guesses), so an answer
+/// that took `stalled` or longer is a failure too (D64).
 final class Speller {
     private let spell: FTSpellGuard
     private let now: () -> Date
@@ -26,6 +28,9 @@ final class Speller {
     /// No asking before `retryAt`. The pause doubles while the checker keeps failing.
     static let firstPause: TimeInterval = 30
     static let longestPause: TimeInterval = 600
+    /// The spell server gives up after about 0.5 s; answers took 0.2 s at most, the first one
+    /// and under load included.
+    static let stalled: TimeInterval = 0.4
     private let backoffLock = NSLock()
     private var retryAt = Date.distantPast
     private var pause = Speller.firstPause
@@ -42,6 +47,10 @@ final class Speller {
         }
     }
 
+    private struct Stalled: LocalizedError {
+        let errorDescription: String? = "timed out"
+    }
+
     /// One call to the checker, or nil when it failed just now or is being left alone.
     private func ask<T>(_ call: () throws -> T) -> T? {
         backoffLock.lock()
@@ -49,7 +58,9 @@ final class Speller {
         backoffLock.unlock()
         if waiting { return nil }
         do {
+            let start = DispatchTime.now().uptimeNanoseconds
             let answer = try call()
+            if Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9 >= Speller.stalled { throw Stalled() }
             backoffLock.lock()
             pause = Speller.firstPause
             backoffLock.unlock()

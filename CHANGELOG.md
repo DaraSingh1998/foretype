@@ -5,6 +5,11 @@ the release notes are taken from it.
 
 ## Unreleased
 
+### Autocorrect after a spell checker stall (2026-12-27)
+- When the macOS spell checker timed out without saying so, Foretype took its empty answer for
+  "spelled right" and could leave that word uncorrected until it was restarted. Such an answer
+  is now ignored, and the word is checked again once the spell checker has recovered.
+
 ## 0.1.15 (2026-12-27)
 
 ### Better autocorrect, and no more finished misspellings (2026-12-27)

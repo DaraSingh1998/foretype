@@ -1310,3 +1310,26 @@ can say so in their own writer's notes, which are in the header from the start a
 switch; whether that helps on the new documents is unmeasured.
 
 **Not known.** Measured on Gemma 4 E2B only, on a Mac short of memory (`docs/MEASUREMENTS.md`).
+
+## D64. A late answer from the spell checker is no answer (2026-12-27)
+
+**Decision.** `Speller.ask` treats a call that took 0.4 s or longer as failed, like one that
+raised (D57): its answer is dropped, nothing is cached, and the checker is left alone for the
+back-off.
+
+**Why.** The spell server can also time out without raising. In a self-test run with three other
+test processes starting beside it, the log showed "NSSpellServer findMisspelledWordInString
+timed out" about every 0.5 s, no exception reached Foretype, and "adress" got no fix. That is
+what an answer of "not misspelled" gives, and it was cached for as long as the app ran, so the
+word stayed uncorrected. Without an exception the back-off never started either, so every new
+word could hold up the AX thread again.
+
+**The limit.** Time is the only sign the API gives. Over 3,264 calls (checks, corrections,
+guesses and completions, from 1, 4 and 12 processes at once) the slowest answer took 203 ms and
+all others under 150; the server gives up after about 500 ms.
+
+**Cost.** A right answer that takes over 0.4 s is dropped as well, and spelling hints then pause
+for 30 s or more. A stall still holds up its caller for the 0.5 s it lasts, once per back-off.
+
+**Not known.** The stall didn't happen again on demand, so the self-test imitates it (0.5 s, then
+"nothing wrong"). Measured on one Mac.

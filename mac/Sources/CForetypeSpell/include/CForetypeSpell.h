@@ -51,6 +51,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// here because a Swift method that raises would itself unwind through a Swift frame.
 @interface FTRaisingSpellChecker : NSObject <FTSpellChecking>
 @property (nonatomic, copy) NSSet<NSString *> *raising;
+/// Calls that take 0.5 s and then answer as if nothing were wrong, as the spell server does
+/// when it times out without raising.
+@property (nonatomic, copy) NSSet<NSString *> *stalling;
 /// Calls that reached the checker.
 @property (nonatomic) NSInteger calls;
 /// The answers when not raising: every word misspelled, with no completions, corrected to this
