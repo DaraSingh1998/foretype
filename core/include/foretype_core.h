@@ -70,6 +70,16 @@ char *ft_engine_context_report(FtEngine *engine);
 /// Installs the completer used when the config's backend is "shell".
 void ft_engine_set_completer(FtEngine *engine, FtCompleteCallback callback, void *ctx);
 
+/// The shell's spell checker, asked about one word at a time: {"known": bool, "guesses":
+/// ["receive", ...]} (what could have been meant, likeliest first) as a malloc'd string (the
+/// core frees it), or NULL when it couldn't be asked. Called on the engine thread and on the
+/// one that calls ft_engine_submit.
+typedef char *(*FtSpellCallback)(void *ctx, const char *word);
+/// Installs the spell checker. With the built-in engine the model then picks among its guesses
+/// in context, and words a suggestion would finish wrongly are caught; without it the
+/// snapshot's spell_word, spell_correction and spell_fragment decide alone.
+void ft_engine_set_speller(FtEngine *engine, FtSpellCallback callback, void *ctx);
+
 /// Personalization: {"records": n, "words": n, "locked": bool} (locked: the file's key opens
 /// none of it, so it is kept read-only until deleted); delete the history; import [{"app","text"}].
 char *ft_engine_history_stats(FtEngine *engine);

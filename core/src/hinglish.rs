@@ -1,8 +1,9 @@
 //! Romanized Hindi ("Hinglish"). No system dictionary knows it, so the spell checker calls
 //! "jaldi" a typo and offers "hain" -> "hair". A list of its most common words, with their
-//! usual spellings, lets the core spare those words and tell when a field is written in it:
-//! there the checker has nothing useful to say about the other words either, so the typo
-//! gate and autocorrect stand down.
+//! usual spellings, lets the core spare those words, tell when a field is written in it and
+//! find the word a slip was meant to be ("nhai" -> "nahi"). In such a field the checker has
+//! nothing useful to say about the other words either: a fix needs the model's clear support
+//! (D61), and without the built-in engine the typo gate and autocorrect stand down (D41).
 
 use std::sync::OnceLock;
 
@@ -10,45 +11,14 @@ use std::sync::OnceLock;
 /// that are also English words (main, me, to, do, par, hum, the, are, sun, bus, log, mat,
 /// teen, tab, sake, mile, sham, pass, door) are left out: they would make English look
 /// like Hinglish.
-const WORDS: &str = "
-ka ki ke ko se pe mai mei mein mujhe mujhko muje mera meri mere hamara hamari hamare humara
-humari humare humko hume humein hamein tum tumko tumhe tumhein tumne tera teri tere tumhara
-tumhari tumhare aap aapko aapne aapka aapki aapke yeh woh vo wo ye usse isse uska uski uske
-unka unki unke iska iski iske inka inki inke usko isko unko inko unhe inhe unhone inhone usne
-isne maine mene humne apna apni apne khud kaun kon kaunsa konsa kis kisi kise kisko kiska
-koi kuch kuchh sab sabko sabse sabhi
-kya kyaa kia kyu kyun kyon kyunki kyuki kyonki kaise kese kaisa kaisi kab kahan kaha kahin kahi
-kidhar idhar udhar yaha yahan yahi yahin waha wahan wahi wahin vahi wohi jab jabki tabhi kabhi
-kitna kitni kitne itna itni itne utna jitna jaise waise vaise aise aisa aisi waisa jaisa
-hai hain hu hoon hun ho tha thi thay hoga hogi honge hota hoti hote hona hua hui hue hogaya
-nahi nahin nhi nai na haan haa ji jee acha accha achha acchha achcha theek thik sahi galat
-bilkul zaroor jaroor zaroori zaruri jaruri shayad matlab yaani yani
-aur lekin magar phir fir firse phirse dobara bhi sirf bas toh tho agar warna varna isliye
-isiliye taki jabse tabse tak liye saath sath bina wapas vapas andar bahar upar neeche niche
-aage peeche piche paas
-abhi aaj kal parso baad pehle pahle pichle mahine jaldi der din raat subah shaam waqt hamesha
-bahut bohot bohat bahot thoda thodi thode zyada jyada kam kaafi kafi ekdum ek
-yaar yar bhai bhaiya didi dost arre arey oye chalo chal chale chalte chalega chalegi
-karo karna karni karne karta karti karte kiya kiye kar karenge karunga karungi karega karegi
-kardo karlo karke dena dedo diya diye dunga dungi dega degi
-dekho dekh dekha dekhi dekhe dekhte dekhna dekhenge suno suna sunna suniye bolo bol bola boli
-bolna bolte bata batao bataya batana batata batati pata pta samajh samjha samjhe samjho socho
-socha soch bana phas
-jana jaana jao jaa ja gaya gayi gaye gya gyi jayega jaega jaayega jayegi jaegi jayenge jaenge
-jaate jaata jaati aana aao aaja aaya aayi aaye aya ayi aaoge aaunga aayega aate aata aati
-raha rahi rahe rha rhi rhe reh rehna rehta rehti rehte
-milte milna mila mili milenge milega milo milta milti lena lelo liya lunga lungi lega lete
-chahiye chahie chaiye chahta chahti chahte sakta sakti sakte paya paaya pao
-khana khaana khaya khao peena piya pani paani chai ghar kaam baat baatein baaki baki paisa
-paise dil pyaar pyar khush khushi dukh pareshan mazaa maza mazza dhyan dhyaan
-naya nayi naye purana purani chhota chota chhoti choti bada badi bura buri badhiya
-badiya bekar bakwas pakka pakki sach sachi sachme jhooth jhoot wala wali waale waala waali
-";
+/// The second part holds more common words and the regular forms of common verbs (dekhna,
+/// dekhta, dekhunga, ...), less those the macOS spell checker knows as English.
+const WORDS: &str = include_str!("../data/hinglish.txt");
 
 fn list() -> &'static [&'static str] {
     static LIST: OnceLock<Vec<&'static str>> = OnceLock::new();
     LIST.get_or_init(|| {
-        let mut v: Vec<&str> = WORDS.split_whitespace().collect();
+        let mut v: Vec<&str> = WORDS.lines().filter(|l| !l.starts_with('#')).flat_map(str::split_whitespace).collect();
         v.sort_unstable();
         v.dedup();
         v
@@ -65,6 +35,17 @@ pub fn has_prefix(lower: &str) -> bool {
     let list = list();
     let i = list.partition_point(|w| *w < lower);
     list.get(i).is_some_and(|w| w.starts_with(lower))
+}
+
+/// Listed words that `typed` could be a slip for: one slip away (with `prefix`, its letters
+/// are only the word's start). Closest first, at most 6.
+pub fn near(typed: &str, prefix: bool) -> Vec<String> {
+    if !typed.is_ascii() || typed.len() < 3 {
+        return Vec::new();
+    }
+    let mut v: Vec<(f32, &str)> = list().iter().map(|w| (crate::spelling::slips(typed, w, prefix), *w)).filter(|(s, _)| *s > 0.0 && *s <= 1.1).collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v.into_iter().take(6).map(|(_, w)| w.to_string()).collect()
 }
 
 /// How many of the last `WINDOW` words must be on the list for the text to count as
@@ -108,9 +89,17 @@ mod tests {
 
     #[test]
     fn the_list_is_clean() {
-        for w in WORDS.split_whitespace() {
+        for w in list() {
             assert!(w.chars().all(|c| c.is_ascii_lowercase()), "{w}");
         }
         assert!(list().len() > 300);
+    }
+
+    #[test]
+    fn finds_what_a_slip_meant() {
+        assert!(near("nhai", false).contains(&"nahi".to_string()));
+        assert!(near("krunga", false).contains(&"karunga".to_string()));
+        assert!(near("jadl", true).iter().any(|w| w == "jaldi"));
+        assert!(near("xqzv", false).is_empty() && near("hai", false).iter().all(|w| w != "hai"));
     }
 }

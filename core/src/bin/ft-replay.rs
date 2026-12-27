@@ -17,6 +17,7 @@
 //!   ft-replay MODEL --corpus CORPUS.jsonl --personal-loo [--only sw-] [--strength 0|1|2] [--no-examples] [--no-phrases]
 //!       leave-one-out personalization: each document is replayed with the other selected
 //!       documents as the user's writing history, with and without personalization.
+//!       --on-only skips the run without. --follow F sets `follow_strength` (D62; 0 is off).
 //!       --no-phrases leaves out the phrase lookup (D54; source "phrase").
 //!   ft-replay MODEL --corpus CORPUS.jsonl --mid-line-eval [--typed N]
 //!       mid-line check: at word starts in the middle of lines, with the next word's first N
@@ -55,6 +56,16 @@
 //!       keystrokes (default 40) reusing the cache; this process's resident memory and
 //!       footprint after loading and at the end. Run one process per n_ctx (peak footprint
 //!       is per process).
+//!   ft-replay MODEL --corpus eval/corpus-typos.jsonl --typos [--half dev|test] [--only en-|hng-|common-]
+//!       typing mistakes (D61): types each `typed` word after its `before`, and counts, for the
+//!       keystrokes from the slip on, how often a suggestion went on with the misspelling, the
+//!       fix (`intended`) or a wrong one was offered, and what was offered after the space.
+//!       Use with --speller. -v lists every word.
+//!   --speller build/spell-map: the app's own spell checker, asked live (its --serve mode), so
+//!       spelling is judged as in the app (D61). --margin A[,B] and --spell-min P set
+//!       `fix_margin`, `fix_margin_hinglish` and `spell_min_confidence`.
+//!   --deadline MS: the generation deadline (default 300, as in the app). A long one keeps
+//!       quality numbers independent of the machine's load, so replays can run side by side.
 //!   ft-replay MODEL --restart-check
 //!       swaps engines twice in one process as the app does when the model, the server or the
 //!       context size changes (other apps' text on a 16 GB Mac): a new core (n_ctx 4096, then
@@ -324,7 +335,7 @@ struct Replayer {
     rev: u64,
     verbose: bool,
     think: Duration,
-    spell: Option<SpellMap>,
+    spell: Option<Spelling>,
     /// --oracle: take an alternative whose next word is right.
     oracle: bool,
     /// --on-demand: ask for alternatives when the suggestion is wrong and came with none.
@@ -338,6 +349,49 @@ struct Replayer {
 struct SpellMap {
     fragments: std::collections::HashMap<String, String>,
     corrections: std::collections::HashMap<String, String>,
+}
+
+/// Where the snapshots' spell fields come from.
+enum Spelling {
+    /// --spell FILE
+    Map(SpellMap),
+    /// --speller PROGRAM
+    Live(std::sync::Arc<LiveSpeller>),
+}
+
+impl Spelling {
+    fn annotate(&self, s: &mut Snapshot) {
+        match self {
+            Spelling::Map(m) => m.annotate(s),
+            Spelling::Live(l) => {
+                let text = serde_json::to_string(&s.text_before).expect("json string");
+                if let Ok(fields) = serde_json::from_str::<[String; 3]>(&l.ask(&format!("= {text}"))) {
+                    [s.spell_fragment, s.spell_word, s.spell_correction] = fields;
+                }
+            }
+        }
+    }
+}
+
+/// `spell-map --serve`: the app's Speller in a process of its own, one line per question.
+struct LiveSpeller(std::sync::Mutex<(std::process::ChildStdin, std::io::BufReader<std::process::ChildStdout>)>);
+
+impl LiveSpeller {
+    fn start(program: &str) -> Self {
+        use std::process::{Command, Stdio};
+        let mut child = Command::new(program).arg("--serve").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("start --speller");
+        // It exits when its input closes, with this process.
+        LiveSpeller(std::sync::Mutex::new((child.stdin.take().unwrap(), std::io::BufReader::new(child.stdout.take().unwrap()))))
+    }
+
+    fn ask(&self, line: &str) -> String {
+        use std::io::{BufRead, Write};
+        let mut io = self.0.lock().unwrap();
+        writeln!(io.0, "{line}").and_then(|_| io.0.flush()).expect("ask --speller");
+        let mut answer = String::new();
+        io.1.read_line(&mut answer).expect("--speller answer");
+        answer
+    }
 }
 
 impl SpellMap {
@@ -382,7 +436,16 @@ impl Replayer {
                 _ => {}
             }
         }
-        let spell = arg("--spell").map(|p| serde_json::from_str(&std::fs::read_to_string(p).expect("read spell map")).expect("spell map json"));
+        let mut spell = arg("--spell").map(|p| Spelling::Map(serde_json::from_str(&std::fs::read_to_string(p).expect("read spell map")).expect("spell map json")));
+        if let Some(program) = arg("--speller") {
+            let live = std::sync::Arc::new(LiveSpeller::start(&program));
+            let ask = live.clone();
+            // --snapshot-spelling: only the snapshot's own verdicts, as before D61.
+            if !has_flag("--snapshot-spelling") {
+                core.set_speller(Box::new(move |w| serde_json::from_str(&ask.ask(&format!("? {w}"))).ok()));
+            }
+            spell = Some(Spelling::Live(live));
+        }
         let confidence_log = arg("--confidence-log").map(|p| std::fs::File::create(p).expect("create confidence log"));
         Self { core, rx, rev: 0, verbose, think: Duration::ZERO, spell, oracle: has_flag("--oracle"), on_demand: has_flag("--on-demand"), confidence_log }
     }
@@ -436,7 +499,10 @@ impl Replayer {
                             greedy_p = greedy;
                         }
                         *st.sources.entry(key).or_default() += 1;
-                        if replace.is_some() {
+                        if let Some(from) = replace {
+                            if self.verbose {
+                                eprintln!("  FIX {from:?} -> {text:?} ({source}) after {:?}", typed.chars().rev().take(30).collect::<Vec<_>>().iter().rev().collect::<String>());
+                            }
                             // An emoji or a correction: the simulated user, who types clean
                             // text, never takes one.
                             break;
@@ -548,6 +614,109 @@ impl Replayer {
         self.spell = spell;
         st
     }
+}
+
+/// A line of eval/corpus-typos.jsonl.
+#[derive(serde::Deserialize)]
+struct Typo {
+    id: String,
+    header: String,
+    before: String,
+    typed: String,
+    intended: String,
+}
+
+/// What came of the typing mistakes of one kind.
+#[derive(Default)]
+struct TypoStats {
+    words: usize,
+    /// Keystrokes inside the word from the slip on, and what showed there: a suggestion adding
+    /// letters to the misspelling, the right fix, a wrong one.
+    keys: usize,
+    extended: usize,
+    fixed: usize,
+    misfixed: usize,
+    /// Words whose right fix showed before the word was over.
+    early: usize,
+    /// After the space: the right fix, a wrong one.
+    end_fixed: usize,
+    end_misfixed: usize,
+    ms: Vec<f64>,
+}
+
+/// `--typos` (D61).
+fn typo_eval(r: &mut Replayer, typos: &[Typo]) {
+    let mut by_kind: BTreeMap<String, TypoStats> = BTreeMap::new();
+    let spell = r.spell.take();
+    for (i, t) in typos.iter().enumerate() {
+        let st = by_kind.entry(t.id.split('-').next().unwrap_or("").to_string()).or_default();
+        let n = t.typed.chars().count();
+        // The first letter that isn't the intended word's.
+        // A word typed right counts from its second letter: any fix is a wrong one there.
+        let slip = if t.typed == t.intended { 2 } else { t.typed.chars().zip(t.intended.chars()).take_while(|(a, b)| a == b).count() + 1 };
+        let mut early = false;
+        let mut trace = Vec::new();
+        st.words += 1;
+        // From the last keystroke before the slip, whose suggestion may be the word meant.
+        for k in (slip - 1).max(1)..=n + 1 {
+            let mut text = t.before.clone();
+            text.extend(t.typed.chars().take(k));
+            text.extend((k > n).then_some(' '));
+            r.rev += 1;
+            let mut s = Snapshot {
+                revision: r.rev,
+                field_key: 3000 + i as u64,
+                bundle_id: app_of(&t.header),
+                app_name: app_of(&t.header),
+                role: "AXTextArea".into(),
+                text_before: text,
+                ..Snapshot::default()
+            };
+            if let Some(m) = &spell {
+                m.annotate(&mut s);
+            }
+            let start = Instant::now();
+            r.core.submit(s);
+            let (mut shown, mut fix) = (String::new(), None);
+            while let Ok(ev) = r.rx.recv_timeout(Duration::from_secs(5)) {
+                match ev {
+                    Event::Suggestion { revision, text, source, replace, .. } if revision == r.rev && source != "pending" => {
+                        if replace.is_some() { fix = Some(text) } else { shown = text }
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            if k < slip {
+                continue;
+            }
+            let right = fix.as_deref().map(|f| f.trim() == t.intended && t.typed != t.intended);
+            trace.push(fix.as_ref().map_or(format!("{shown:?}"), |f| format!("->{f}")));
+            if k > n {
+                st.end_fixed += usize::from(right == Some(true));
+                st.end_misfixed += usize::from(right == Some(false));
+                st.ms.push(start.elapsed().as_secs_f64() * 1000.0);
+            } else {
+                st.keys += 1;
+                st.extended += usize::from(shown.starts_with(words::is_letter));
+                st.fixed += usize::from(right == Some(true));
+                st.misfixed += usize::from(right == Some(false));
+                early |= right == Some(true);
+            }
+        }
+        st.early += usize::from(early);
+        if r.verbose {
+            println!("{} {} ({}) to {}: {}", t.id, t.typed, t.intended, r.rev, trace.join(" | "));
+        }
+    }
+    let pc = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64;
+    for (kind, s) in &by_kind {
+        println!(
+            "typos {kind}: {} words; in the word after the slip ({} keystrokes): misspelling continued {:.1}%, right fix {:.1}%, wrong fix {:.1}%; fixed before its end {:.1}%; after the space: right fix {:.1}%, wrong fix {:.1}%, p50 {:.0} ms p90 {:.0} ms",
+            s.words, s.keys, pc(s.extended, s.keys), pc(s.fixed, s.keys), pc(s.misfixed, s.keys), pc(s.early, s.words), pc(s.end_fixed, s.words), pc(s.end_misfixed, s.words), pct(&s.ms, 0.5), pct(&s.ms, 0.9),
+        );
+    }
+    r.spell = spell;
 }
 
 /// Types each document through two engines, one reusing its cache (prefix reuse, rollback,
@@ -1302,6 +1471,32 @@ fn main() {
         settings = with_notes(settings, n);
     }
 
+    if let Some(v) = flag("--margin") {
+        let v: Vec<f32> = v.split(',').map(|x| x.parse().expect("--margin A[,B]")).collect();
+        settings.fix_margin = v[0];
+        settings.fix_margin_hinglish = v.get(1).copied().unwrap_or(v[0]);
+    }
+    if let Some(f) = flag("--follow").and_then(|s| s.parse().ok()) {
+        settings.follow_strength = f;
+    }
+    if let Some(ms) = flag("--deadline").and_then(|s| s.parse().ok()) {
+        settings.deadline_ms = ms;
+    }
+    if let Some(p) = flag("--spell-min").and_then(|s| s.parse().ok()) {
+        settings.spell_min_confidence = p;
+    }
+
+    if has("--typos") {
+        let (only, half) = (flag("--only").unwrap_or_default(), flag("--half").unwrap_or_default());
+        let typos: Vec<Typo> = std::fs::read_to_string(flag("--corpus").expect("--corpus FILE"))
+            .expect("read corpus")
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("corpus line"))
+            .filter(|t: &Typo| t.id.starts_with(&only) && t.id.ends_with(&half))
+            .collect();
+        let mut r = Replayer::new(&model, settings, has("-v"));
+        return typo_eval(&mut r, &typos);
+    }
     if let Some(corpus) = flag("--corpus") {
         let only = flag("--only").unwrap_or_default();
         let docs: Vec<Doc> = std::fs::read_to_string(&corpus)
@@ -1380,8 +1575,11 @@ fn main() {
             let (mut off, mut on) = (Stats::default(), Stats::default());
             for (i, d) in docs.iter().enumerate() {
                 let base = snap_for(i, d);
-                r.core.configure(Settings { personalize: false, ..settings.clone() });
-                let a = r.replay(&Snapshot { field_key: 5000 + i as u64, ..base.clone() }, &d.text, 0, usize::MAX);
+                let mut a = Stats::default();
+                if !has("--on-only") {
+                    r.core.configure(Settings { personalize: false, ..settings.clone() });
+                    a = r.replay(&Snapshot { field_key: 5000 + i as u64, ..base.clone() }, &d.text, 0, usize::MAX);
+                }
                 r.core.clear_history().unwrap();
                 let others: Vec<(String, String)> = docs
                     .iter()

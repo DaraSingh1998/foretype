@@ -268,6 +268,30 @@ pub unsafe extern "C" fn ft_engine_set_completer(engine: *mut FtEngine, callback
     }));
 }
 
+/// Installs the shell's spell checker (D61): one word in, `{"known": bool, "guesses": [word]}`
+/// as a malloc'd string out (the core frees it), or NULL when it couldn't be asked.
+///
+/// # Safety
+/// `engine` must be live; `callback` and `ctx` must stay valid until `ft_engine_free` returns
+/// and be callable from any thread.
+#[no_mangle]
+pub unsafe extern "C" fn ft_engine_set_speller(engine: *mut FtEngine, callback: FtCompleteCallback, ctx: *mut c_void) {
+    let Some(e) = engine.as_ref() else { return };
+    let cctx = CallbackCtx(ctx);
+    e.core.set_speller(Box::new(move |word: &str| {
+        let cctx = &cctx;
+        let word = CString::new(word).ok()?;
+        let out = callback(cctx.0, word.as_ptr());
+        if out.is_null() {
+            return None;
+        }
+        // SAFETY: the shell returns a malloc'd, NUL-terminated string.
+        let answer = serde_json::from_slice(CStr::from_ptr(out).to_bytes()).ok();
+        free(out.cast());
+        answer
+    }));
+}
+
 /// # Safety
 /// `s` must come from this library (or be null).
 #[no_mangle]

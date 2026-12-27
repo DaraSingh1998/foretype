@@ -1,0 +1,325 @@
+# Common romanized Hindi words with their usual spellings (core/src/hinglish.rs).
+ka ki ke ko se pe mai mei mein mujhe mujhko muje mera meri mere hamara hamari hamare humara
+humari humare humko hume humein hamein tum tumko tumhe tumhein tumne tera teri tere tumhara
+tumhari tumhare aap aapko aapne aapka aapki aapke yeh woh vo wo ye usse isse uska uski uske
+unka unki unke iska iski iske inka inki inke usko isko unko inko unhe inhe unhone inhone usne
+isne maine mene humne apna apni apne khud kaun kon kaunsa konsa kis kisi kise kisko kiska
+koi kuch kuchh sab sabko sabse sabhi
+kya kyaa kia kyu kyun kyon kyunki kyuki kyonki kaise kese kaisa kaisi kab kahan kaha kahin kahi
+kidhar idhar udhar yaha yahan yahi yahin waha wahan wahi wahin vahi wohi jab jabki tabhi kabhi
+kitna kitni kitne itna itni itne utna jitna jaise waise vaise aise aisa aisi waisa jaisa
+hai hain hu hoon hun ho tha thi thay hoga hogi honge hota hoti hote hona hua hui hue hogaya
+nahi nahin nhi nai na haan haa ji jee acha accha achha acchha achcha theek thik sahi galat
+bilkul zaroor jaroor zaroori zaruri jaruri shayad matlab yaani yani
+aur lekin magar phir fir firse phirse dobara bhi sirf bas toh tho agar warna varna isliye
+isiliye taki jabse tabse tak liye saath sath bina wapas vapas andar bahar upar neeche niche
+aage peeche piche paas
+abhi aaj kal parso baad pehle pahle pichle mahine jaldi der din raat subah shaam waqt hamesha
+bahut bohot bohat bahot thoda thodi thode zyada jyada kam kaafi kafi ekdum ek
+yaar yar bhai bhaiya didi dost arre arey oye chalo chal chale chalte chalega chalegi
+karo karna karni karne karta karti karte kiya kiye kar karenge karunga karungi karega karegi
+kardo karlo karke dena dedo diya diye dunga dungi dega degi
+dekho dekh dekha dekhi dekhe dekhte dekhna dekhenge suno suna sunna suniye bolo bol bola boli
+bolna bolte bata batao bataya batana batata batati pata pta samajh samjha samjhe samjho socho
+socha soch bana phas
+jana jaana jao jaa ja gaya gayi gaye gya gyi jayega jaega jaayega jayegi jaegi jayenge jaenge
+jaate jaata jaati aana aao aaja aaya aayi aaye aya ayi aaoge aaunga aayega aate aata aati
+raha rahi rahe rha rhi rhe reh rehna rehta rehti rehte
+milte milna mila mili milenge milega milo milta milti lena lelo liya lunga lungi lega lete
+chahiye chahie chaiye chahta chahti chahte sakta sakti sakte paya paaya pao
+khana khaana khaya khao peena piya pani paani chai ghar kaam baat baatein baaki baki paisa
+paise dil pyaar pyar khush khushi dukh pareshan mazaa maza mazza dhyan dhyaan
+naya nayi naye purana purani chhota chota chhoti choti bada badi bura buri badhiya
+badiya bekar bakwas pakka pakki sach sachi sachme jhooth jhoot wala wali waale waala waali
+# More common words, and the regular forms of common verbs.
+aadha aadhi aaega aaegi aaenge aaiye aajana aajao aajmaega aajmaegi aajmaenge aajmaiye aajmakar
+aajmake aajmana aajmane aajmani aajmao aajmaoge aajmaogi aajmata aajmate aajmati aajmaunga
+aajmaungi aajmaya aajmaye aajmayega aajmayegi aajmayenge aajmayi aakar aake aane aani aaogi
+aapse aasan aaungi aayegi aayenge aazmaega aazmaegi aazmaenge aazmaiye aazmakar aazmake aazmana
+aazmane aazmani aazmao aazmaoge aazmaogi aazmata aazmate aazmati aazmaunga aazmaungi aazmaya
+aazmaye aazmayega aazmayegi aazmayenge aazmayi abhii abtak acchi achchha achchi achhi achi adha
+akela akele akeli alvida apnaa apnaega apnaegi apnaenge apnaiye apnakar apnake apnana apnane
+apnani apnao apnaoge apnaogi apnata apnate apnati apnaunga apnaungi apnaya apnaye apnayega
+apnayegi apnayenge apnayi apno apnon asaan baarish baccha bacche bacchon bacha bachaega bachaegi
+bachaenge bachaiye bachakar bachake bachana bachane bachani bachao bachaoge bachaogi bachat
+bachate bachati bachaunga bachaungi bachaya bachaye bachayega bachayegi bachayenge bachayi
+bachche bachcho bache bachega bachegi bachein bachen bachenge bachi bachiye bachiyega bachkar
+bachke bachna bachne bachni bacho bachoge bachogi bachon bachta bachte bachti bachunga bachungi
+badala badale badalega badalegi badalein badalen badalenge badali badaliye badaliyega badalkar
+badalke badalna badalne badalni badalo badaloge badalogi badalta badalte badalti badalunga
+badalungi badha badhaega badhaegi badhaenge badhai badhaiye badhakar badhake badhana badhane
+badhani badhao badhaoge badhaogi badhata badhate badhati badhaunga badhaungi badhaya badhaye
+badhayega badhayegi badhayenge badhayi badhe badhega badhegi badhein badhen badhenge badhi
+badhiye badhiyega badhkar badhke badhna badhne badhni badho badhoge badhogi badhta badhte badhti
+badhunga badhungi baita baite baitega baitegi baitein baiten baitenge baitha baithe baithega
+baithegi baithein baithen baithenge baithi baithiye baithiyega baithkar baithke baithna baithne
+baithni baitho baithoge baithogi baithta baithte baithti baithunga baithungi baiti baitiye
+baitiyega baitkar baitke baitna baitne baitni baito baitoge baitogi baitta baitte baitti
+baitunga baitungi baje bajey banaega banaegi banaenge banaiye banakar banake banane banani banao
+banaoge banaogi banata banate banati banaunga banaungi banaya banaye banayega banayegi banayenge
+banayi banega banegi banein banen banenge baniye baniyega bankar banke banna banne banni bano
+banoge banogi bante banti banunga banungi banwaega banwaegi banwaenge banwaiye banwakar banwake
+banwana banwane banwani banwao banwaoge banwaogi banwata banwate banwati banwaunga banwaungi
+banwaya banwaye banwayega banwayegi banwayenge banwayi barish batadena batado bataega bataegi
+bataenge bataiye batakar batake batane batani bataoge bataogi batate bataunga bataungi bataye
+batayega batayegi batayenge batayi batlaega batlaegi batlaenge batlaiye batlakar batlake batlana
+batlane batlani batlao batlaoge batlaogi batlata batlate batlati batlaunga batlaungi batlaya
+batlaye batlayega batlayegi batlayenge batlayi becha beche bechega bechegi bechein bechen
+bechenge bechi bechiye bechiyega bechkar bechke bechna bechne bechni becho bechoge bechogi
+bechta bechte bechti bechunga bechungi behtar behtareen bhaaga bhaage bhaagega bhaagegi bhaagein
+bhaagen bhaagenge bhaagi bhaagiye bhaagiyega bhaagkar bhaagke bhaagna bhaagne bhaagni bhaago
+bhaagoge bhaagogi bhaagta bhaagte bhaagti bhaagunga bhaagungi bhaga bhage bhagega bhagegi
+bhagein bhagen bhagenge bhagi bhagiye bhagiyega bhagkar bhagke bhagna bhagne bhagni bhago
+bhagoge bhagogi bhagta bhagte bhagti bhagunga bhagungi bhaisaab bhara bharat bhare bharega
+bharegi bharein bharen bharenge bhari bhariye bhariyega bharkar bharke bharna bharne bharni
+bharo bharoge bharogi bharta bharte bharti bharunga bharungi bheja bhejde bhejdena bhejdo bheje
+bhejega bhejegi bhejein bhejen bhejenge bheji bhejiye bhejiyega bhejkar bhejke bhejna bhejne
+bhejni bhejo bhejoge bhejogi bhejta bhejte bhejti bhejunga bhejungi bhoola bhoole bhoolega
+bhoolegi bhoolein bhoolen bhoolenge bhooli bhooliye bhooliyega bhoolkar bhoolke bhoolna bhoolne
+bhoolni bhoolo bhoologe bhoologi bhoolta bhoolte bhoolti bhoolunga bhoolungi bhula bhulaega
+bhulaegi bhulaenge bhulaiye bhulakar bhulake bhulana bhulane bhulani bhulao bhulaoge bhulaogi
+bhulata bhulate bhulati bhulaunga bhulaungi bhulaya bhulaye bhulayega bhulayegi bhulayenge
+bhulayi bhule bhulega bhulegi bhulein bhulen bhulenge bhuli bhuliye bhuliyega bhulkar bhulke
+bhulna bhulne bhulni bhulo bhuloge bhulogi bhulta bhulte bhulti bhulunga bhulungi bigada bigade
+bigadega bigadegi bigadein bigaden bigadenge bigadi bigadiye bigadiyega bigadkar bigadke bigadna
+bigadne bigadni bigado bigadoge bigadogi bigadta bigadte bigadti bigadunga bigadungi bikul
+bolega bolegi bolein bolen bolenge boliye boliyega bolkar bolke bolne bolni bologe bologi bolta
+bolti bolunga bolungi bua budhvar bukhar bulaega bulaegi bulaenge bulaiye bulakar bulake bulana
+bulane bulani bulao bulaoge bulaogi bulata bulate bulati bulaunga bulaungi bulaya bulaye
+bulayega bulayegi bulayenge bulayi burai chacha chachi chadha chadhe chadhega chadhegi chadhein
+chadhen chadhenge chadhi chadhiye chadhiyega chadhkar chadhke chadhna chadhne chadhni chadho
+chadhoge chadhogi chadhta chadhte chadhti chadhunga chadhungi chaha chahe chahega chahegi
+chahein chahen chahenge chahi chahiyega chahkar chahke chahna chahne chahni chaho chahoge
+chahogi chahunga chahungi chala chalaega chalaegi chalaenge chalaiye chalakar chalake chalana
+chalane chalani chalao chalaoge chalaogi chalata chalate chalati chalaunga chalaungi chalaya
+chalaye chalayega chalayegi chalayenge chalayi chalein chalejao chalen chalenge chali chaliye
+chaliyega chalkar chalke chalna chalne chalni chaloge chalogi chalta chalti chalunga chalungi
+cheeni chhoda chhode chhodega chhodegi chhodein chhoden chhodenge chhodi chhodiye chhodiyega
+chhodkar chhodke chhodna chhodne chhodni chhodo chhodoge chhodogi chhodta chhodte chhodti
+chhodunga chhodungi chhupaega chhupaegi chhupaenge chhupaiye chhupakar chhupake chhupana
+chhupane chhupani chhupao chhupaoge chhupaogi chhupata chhupate chhupati chhupaunga chhupaungi
+chhupaya chhupaye chhupayega chhupayegi chhupayenge chhupayi chhutti chini choda chode chodega
+chodegi chodein choden chodenge chodi chodiye chodiyega chodkar chodke chodna chodne chodni
+chodo chodoge chodogi chodta chodte chodti chodunga chodungi chunav chupaega chupaegi chupaenge
+chupaiye chupakar chupake chupana chupane chupani chupao chupaoge chupaogi chupata chupate
+chupati chupaunga chupaungi chupaya chupaye chupayega chupayegi chupayenge chupayi chutti daala
+daale daalega daalegi daalein daalen daalenge daali daaliye daaliyega daalkar daalke daalna
+daalne daalni daalo daaloge daalogi daalta daalte daalti daalunga daalungi dala dalega dalegi
+dalein dalen dalenge dali daliye daliyega dalkar dalke dalna dalne dalni dalo daloge dalogi
+dalta dalte dalti dalunga dalungi dard darwaza dauda daude daudega daudegi daudein dauden
+daudenge daudi daudiye daudiyega daudkar daudke daudna daudne daudni daudo daudoge daudogi
+daudta daudte daudti daudunga daudungi dawa dawai dedena dekar dekhega dekhegi dekhein dekhen
+dekhiye dekhiyega dekhkar dekhke dekhne dekhni dekhoge dekhogi dekhta dekhti dekhunga dekhungi
+denge deni desh deta dete deti dhaka dhake dhakega dhakegi dhakein dhaken dhakenge dhaki dhakiye
+dhakiyega dhakkar dhakke dhakna dhakne dhakni dhako dhakoge dhakogi dhakta dhakte dhakti
+dhakunga dhakungi dhanda dhanyavaad dhanyavad dhanyawad dhoondha dhoondhe dhoondhega dhoondhegi
+dhoondhein dhoondhen dhoondhenge dhoondhi dhoondhiye dhoondhiyega dhoondhkar dhoondhke dhoondhna
+dhoondhne dhoondhni dhoondho dhoondhoge dhoondhogi dhoondhta dhoondhte dhoondhti dhoondhunga
+dhoondhungi dhunda dhunde dhundega dhundegi dhundein dhunden dhundenge dhundha dhundhe dhundhega
+dhundhegi dhundhein dhundhen dhundhenge dhundhi dhundhiye dhundhiyega dhundhkar dhundhke
+dhundhna dhundhne dhundhni dhundho dhundhoge dhundhogi dhundhta dhundhte dhundhti dhundhunga
+dhundhungi dhundi dhundiye dhundiyega dhundkar dhundke dhundna dhundne dhundni dhundo dhundoge
+dhundogi dhundta dhundte dhundti dhundunga dhundungi dijiye dikha dikhaega dikhaegi dikhaenge
+dikhaiye dikhakar dikhake dikhana dikhane dikhani dikhao dikhaoge dikhaogi dikhata dikhate
+dikhati dikhaunga dikhaungi dikhaya dikhaye dikhayega dikhayegi dikhayenge dikhayi dikhe dikhega
+dikhegi dikhein dikhen dikhenge dikhi dikhiye dikhiyega dikhkar dikhke dikhna dikhne dikhni
+dikho dikhoge dikhogi dikhta dikhte dikhti dikhunga dikhungi dikkat dikkate diyega dono doodh
+dopahar dosto doston dukaan dukan duniya farak fark firbhi gaaa gaadi gaadiya gaae gaaega gaaegi
+gaaein gaaen gaaenge gaai gaaiye gaaiyega gaakar gaake gaana gaane gaani gaao gaaoge gaaogi
+gaata gaate gaati gaaunga gaaungi gadi galti galtiyan gaon garmi ghabraega ghabraegi ghabraenge
+ghabraiye ghabrakar ghabrake ghabrana ghabrane ghabrani ghabrao ghabraoge ghabraogi ghabrata
+ghabrate ghabrati ghabraunga ghabraungi ghabraya ghabraye ghabrayega ghabrayegi ghabrayenge
+ghabrayi ghanta ghante ghooma ghoome ghoomega ghoomegi ghoomein ghoomen ghoomenge ghoomi
+ghoomiye ghoomiyega ghoomkar ghoomke ghoomna ghoomne ghoomni ghoomo ghoomoge ghoomogi ghoomta
+ghoomte ghoomti ghoomunga ghoomungi ghuma ghumaega ghumaegi ghumaenge ghumaiye ghumakar ghumake
+ghumana ghumane ghumani ghumao ghumaoge ghumaogi ghumata ghumate ghumati ghumaunga ghumaungi
+ghumaya ghumaye ghumayega ghumayegi ghumayenge ghumayi ghume ghumega ghumegi ghumein ghumen
+ghumenge ghumi ghumiye ghumiyega ghumkar ghumke ghumna ghumne ghumni ghumo ghumoge ghumogi
+ghumta ghumte ghumti ghumunga ghumungi gira gire girega giregi girein giren girenge giri giriye
+giriyega girkar girke girna girne girni giroge girogi girta girte girti girunga girungi guruvar
+gussa haara haare haarega haaregi haarein haaren haarenge haari haariye haariyega haarkar haarke
+haarna haarne haarni haaro haaroge haarogi haarta haarte haarti haarunga haarungi hafte haina
+halaanki halanki hamse hansa hansega hansegi hansein hansen hansenge hansi hansiye hansiyega
+hanskar hanske hansna hansne hansni hanso hansoge hansogi hansta hanste hansti hansunga hansungi
+har hasa hasaega hasaegi hasaenge hasaiye hasakar hasake hasana hasane hasani hasao hasaoge
+hasaogi hasata hasate hasati hasaunga hasaungi hasaya hasaye hasayega hasayegi hasayenge hasayi
+hase hasega hasegi hasein hasen hasenge hasi hasiye hasiyega haskar haske hasna hasne hasni haso
+hasoge hasogi hasti hasunga hasungi hataega hataegi hataenge hataiye hatakar hatake hatana
+hatane hatani hatao hataoge hataogi hatata hatate hatati hataunga hataungi hataya hataye
+hatayega hatayegi hatayenge hatayi hena hindustan hisaab hisab hogayi hogya hogye hogyi hojaega
+hojayega hokar hoke honi humse idher isilye itwar jaaega jaaegi jaaenge jaaga jaage jaagega
+jaagegi jaagein jaagen jaagenge jaagi jaagiye jaagiyega jaagkar jaagke jaagna jaagne jaagni
+jaago jaagoge jaagogi jaagta jaagte jaagti jaagunga jaagungi jaaiye jaakar jaake jaane jaani
+jaao jaaoge jaaogi jaaunga jaaungi jaaya jaaye jaayegi jaayenge jaayi jabtak jaga jage jagega
+jagegi jagein jagen jagenge jagi jagiye jagiyega jagkar jagke jagna jagne jagni jago jagoge
+jagogi jagta jagte jagti jagunga jagungi jaha jahan jaiye jakar jake jala jalaega jalaegi
+jalaenge jalaiye jalakar jalake jalana jalane jalani jalao jalaoge jalaogi jalata jalate jalati
+jalaunga jalaungi jalaya jalaye jalayega jalayegi jalayenge jalayi jale jalega jalegi jalein
+jalen jalenge jali jaliye jaliyega jalkar jalke jalne jalni jalo jaloge jalogi jalta jalte jalti
+jalunga jalungi jane jani jaoge jaogi jara jaroorat jarurat jata jate jati jaunga jaungi jaya
+jaye jayi jeeta jeete jeetega jeetegi jeetein jeeten jeetenge jeeti jeetiye jeetiyega jeetkar
+jeetke jeetna jeetne jeetni jeeto jeetoge jeetogi jeetta jeette jeetti jeetunga jeetungi jhela
+jhele jhelega jhelegi jhelein jhelen jhelenge jheli jheliye jheliyega jhelkar jhelke jhelna
+jhelne jhelni jhelo jheloge jhelogi jhelta jhelte jhelti jhelunga jhelungi jhuka jhuke jhukega
+jhukegi jhukein jhuken jhukenge jhuki jhukiye jhukiyega jhukkar jhukke jhukna jhukne jhukni
+jhuko jhukoge jhukogi jhukta jhukte jhukti jhukunga jhukungi jija jindagi jinhe jinhone jinka
+jinke jinki jise jiska jiske jiski jisko jisse jitne jitni joda jode jodega jodegi jodein joden
+jodenge jodi jodiye jodiyega jodkar jodke jodna jodne jodni jodo jodoge jodogi jodta jodte jodti
+jodunga jodungi jor jyaada jyda kaata kaate kaatega kaategi kaatein kaaten kaatenge kaati
+kaatiye kaatiyega kaatkar kaatke kaatna kaatne kaatni kaato kaatoge kaatogi kaatta kaatte kaatti
+kaatunga kaatungi kabse kabtak kahe kahega kahegi kahein kahen kahenge kahiye kahiyega kahkar
+kahke kahna kahne kahni kaho kahoge kahogi kahta kahte kahti kahunga kahungi kamra kamre kardena
+kare kareeb karein karen karib kariye kariyega karkar karlena karlunga karlungi karoge karogi
+karwaega karwaegi karwaenge karwaiye karwakar karwake karwana karwane karwani karwao karwaoge
+karwaogi karwata karwate karwati karwaunga karwaungi karwaya karwaye karwayega karwayegi
+karwayenge karwayi kbhi kch keha kehe kehega kehegi kehein kehen kehenge kehi kehiye kehiyega
+kehkar kehke kehna kehne kehni keho kehoge kehogi kehta kehte kehti kehunga kehungi khaaega
+khaaegi khaaenge khaaiye khaakar khaake khaane khaani khaao khaaoge khaaogi khaata khaate khaati
+khaaunga khaaungi khaaya khaaye khaayega khaayegi khaayenge khaayi khaega khaegi khaenge khaiye
+khakar khake khane khani khaoge khaogi kharch kharcha kharida kharide kharidega kharidegi
+kharidein khariden kharidenge kharidi kharidiye kharidiyega kharidkar kharidke kharidna kharidne
+kharidni kharido kharidoge kharidogi kharidta kharidte kharidti kharidunga kharidungi khata
+khatam khate khati khaunga khaungi khaye khayega khayegi khayenge khayi khela khele khelega
+khelegi khelein khelen khelenge kheli kheliye kheliyega khelkar khelke khelna khelne khelni
+khelo kheloge khelogi khelta khelte khelti khelunga khelungi khidki khilaega khilaegi khilaenge
+khilaiye khilakar khilake khilana khilane khilani khilao khilaoge khilaogi khilata khilate
+khilati khilaunga khilaungi khilaya khilaye khilayega khilayegi khilayenge khilayi khola khole
+kholega kholegi kholein kholen kholenge kholi kholiye kholiyega kholkar kholke kholna kholne
+kholni kholo khologe khologi kholta kholte kholti kholunga kholungi khoobsurat khtm khudka
+khudki kinka kisaan kisne kisse kitaab kitab koshish koyi kursi kyonke kyunke laaega laaegi
+laaenge laaiye laakar laake laana laane laani laao laaoge laaogi laata laate laati laaunga
+laaungi laaya laaye laayega laayegi laayenge laayi lada ladega ladegi ladein ladenge ladha ladhe
+ladhega ladhegi ladhein ladhen ladhenge ladhi ladhiye ladhiyega ladhkar ladhke ladhna ladhne
+ladhni ladho ladhoge ladhogi ladhta ladhte ladhti ladhunga ladhungi ladi ladiye ladiyega ladka
+ladkar ladke ladkiyan ladna ladne ladni lado ladoge ladogi ladta ladte ladti ladunga ladungi
+laega laegi laenge laga lagaega lagaegi lagaenge lagaiye lagakar lagake lagana lagane lagani
+lagao lagaoge lagaogi lagata lagate lagati lagaunga lagaungi lagaya lagaye lagayega lagayegi
+lagayenge lagayi lagbhag lage lagega lagegi lagein lagen lagenge lagi lagiye lagiyega lagkar
+lagke lagna lagne lagni lago lagoge lagogi lagta lagte lagti lagunga lagungi laiye lakar lana
+lani laoge laogi lata lati launga laungi lauta lautaa lautae lautaega lautaegi lautaein lautaen
+lautaenge lautai lautaiye lautaiyega lautakar lautake lautana lautane lautani lautao lautaoge
+lautaogi lautata lautate lautati lautaunga lautaungi lautaya lautaye lautayega lautayegi
+lautayenge lautayi laute lautega lautegi lautein lauten lautenge lauti lautiye lautiyega lautkar
+lautke lautna lautne lautni lauto lautoge lautogi lautta lautte lautti lautunga lautungi laya
+laye layega layegi layenge layi lekar leke lelena lene lenge leni leta leti lijiye likha likhe
+likhega likhegi likhein likhen likhenge likhi likhiye likhiyega likhkar likhke likhna likhne
+likhni likho likhoge likhogi likhta likhte likhti likhunga likhungi maaf maafi maanga maange
+maangega maangegi maangein maangen maangenge maangi maangiye maangiyega maangkar maangke maangna
+maangne maangni maango maangoge maangogi maangta maangte maangti maangunga maangungi maara maare
+maarega maaregi maarein maaren maarenge maari maariye maariyega maarkar maarke maarna maarne
+maarni maaro maaroge maarogi maarta maarte maarti maarunga maarungi madad mafi mahina majedar
+makaan malik mami mangaega mangaegi mangaenge mangaiye mangakar mangake mangalvar mangana
+mangane mangani mangao mangaoge mangaogi mangata mangate mangati mangaunga mangaungi mangaya
+mangaye mangayega mangayegi mangayenge mangayi mangega mangegi mangein mangen mangenge mangi
+mangiye mangiyega mangkar mangke mangna mangne mangni mangoge mangogi mangta mangte mangti
+mangunga mangungi mangwaega mangwaegi mangwaenge mangwaiye mangwakar mangwake mangwana mangwane
+mangwani mangwao mangwaoge mangwaogi mangwata mangwate mangwati mangwaunga mangwaungi mangwaya
+mangwaye mangwayega mangwayegi mangwayenge mangwayi marega maregi marein maren marenge mari
+mariye mariyega markar marke marna marne marni maro maroge marogi marta marte marti marunga
+marungi matlb mausam mausi mazedar mehange mehenga mehnat mehnga mehngi mez milaega milaegi
+milaenge milaiye milakar milake milana milane milani milao milaoge milaogi milata milate milati
+milaunga milaungi milaya milaye milayega milayegi milayenge milayi milegi milein milen miliye
+miliyega milkar milke milne milni miloge milogi milunga milungi milwaega milwaegi milwaenge
+milwaiye milwakar milwake milwana milwane milwani milwao milwaoge milwaogi milwata milwate
+milwati milwaunga milwaungi milwaya milwaye milwayega milwayegi milwayenge milwayi minat mtlb
+mubarak mujhse mummyji mushkil naa naacha naache naachega naachegi naachein naachen naachenge
+naachi naachiye naachiyega naachkar naachke naachna naachne naachni naacho naachoge naachogi
+naachta naachte naachti naachunga naachungi naaraz naashta naraz nashta naukar naukri nibhaaa
+nibhaae nibhaaega nibhaaegi nibhaaein nibhaaen nibhaaenge nibhaai nibhaaiye nibhaaiyega
+nibhaakar nibhaake nibhaana nibhaane nibhaani nibhaao nibhaaoge nibhaaogi nibhaata nibhaate
+nibhaati nibhaaunga nibhaaungi nikaala nikaale nikaalega nikaalegi nikaalein nikaalen nikaalenge
+nikaali nikaaliye nikaaliyega nikaalkar nikaalke nikaalna nikaalne nikaalni nikaalo nikaaloge
+nikaalogi nikaalta nikaalte nikaalti nikaalunga nikaalungi nikala nikale nikalega nikalegi
+nikalein nikalen nikalenge nikali nikaliye nikaliyega nikalkar nikalke nikalna nikalne nikalni
+nikalo nikaloge nikalogi nikalta nikalte nikalti nikalunga nikalungi paaye paayi padha padhai
+padhe padhega padhegi padhein padhen padhenge padhi padhiye padhiyega padhkar padhke padhna
+padhne padhni padho padhoge padhogi padhta padhte padhti padhunga padhungi pahucha pahuche
+pahuchega pahuchegi pahuchein pahuchen pahuchenge pahuchi pahuchiye pahuchiyega pahuchkar
+pahuchke pahuchna pahuchne pahuchni pahucho pahuchoge pahuchogi pahuchta pahuchte pahuchti
+pahuchunga pahuchungi pahuncha pahunche pahunchega pahunchegi pahunchein pahunchen pahunchenge
+pahunchi pahunchiye pahunchiyega pahunchkar pahunchke pahunchna pahunchne pahunchni pahuncho
+pahunchoge pahunchogi pahunchta pahunchte pahunchti pahunchunga pahunchungi paisay pakada pakade
+pakadega pakadegi pakadein pakaden pakadenge pakadi pakadiye pakadiyega pakadkar pakadke pakadna
+pakadne pakadni pakado pakadoge pakadogi pakadta pakadte pakadti pakadunga pakadungi pakke
+pakkega pakkegi pakkein pakken pakkenge pakkiye pakkiyega pakkkar pakkke pakkna pakkne pakkni
+pakko pakkoge pakkogi pakkta pakkte pakkti pakkunga pakkungi paoge papaji pareshaan pareshani
+paunga paungi payega payegi payenge peeta peete peeti pehana pehane pehanega pehanegi pehanein
+pehanen pehanenge pehani pehaniye pehaniyega pehankar pehanke pehanna pehanne pehanni pehano
+pehanoge pehanogi pehanta pehante pehanti pehanunga pehanungi pehchana pehchane pehchanega
+pehchanegi pehchanein pehchanen pehchanenge pehchani pehchaniye pehchaniyega pehchankar
+pehchanke pehchanna pehchanne pehchanni pehchano pehchanoge pehchanogi pehchanta pehchante
+pehchanti pehchanunga pehchanungi pehena pehene pehenega pehenegi pehenein pehenen pehenenge
+peheni peheniye peheniyega pehenkar pehenke pehenna pehenne pehenni peheno pehenoge pehenogi
+pehenta pehente pehenti pehenunga pehenungi phirbhi pilaega pilaegi pilaenge pilaiye pilakar
+pilake pilana pilane pilani pilao pilaoge pilaogi pilata pilati pilaunga pilaungi pilaya pilaye
+pilayega pilayegi pilayenge pilayi piyenge piyo poocha pooche poochega poochegi poochein poochen
+poochenge poochi poochiye poochiyega poochkar poochke poochna poochne poochni poocho poochoge
+poochogi poochta poochte poochti poochunga poochungi poora pucha puche puchega puchegi puchein
+puchen puchenge puchi puchiye puchiyega puchkar puchke puchna puchne puchni pucho puchoge
+puchogi puchta puchte puchti puchunga puchungi pura pyaara pyara pyari raatko rahega rahegi
+rahenge rahna rahne raho rahunga rahungi rakha rakhdo rakhe rakhega rakhegi rakhein rakhen
+rakhenge rakhiye rakhiyega rakhkar rakhke rakhlo rakhna rakhne rakhni rakho rakhoge rakhogi
+rakhta rakhte rakhti rakhunga rakhungi raste ravivar reha rehe rehega rehegi rehein rehen
+rehenge rehi rehiye rehiyega rehkar rehke rehne rehni reho rehoge rehogi rehunga rehungi roka
+roke rokega rokegi rokein roken rokenge roki rokiye rokiyega rokkar rokke rokna rokne rokni
+rokoge rokogi rokta rokte rokti rokunga rokungi ruka ruke rukega rukegi rukein ruken rukenge
+ruki rukiye rukiyega rukkar rukke rukna rukne rukni ruko rukoge rukogi rukta rukte rukti rukunga
+rukungi rulaega rulaegi rulaenge rulaiye rulakar rulake rulana rulane rulani rulao rulaoge
+rulaogi rulata rulate rulati rulaunga rulaungi rulaya rulaye rulayega rulayegi rulayenge rulayi
+rupaiya rupay rupaye saal saala saalon saare saari sadak safar saha sahab sahe sahega sahegi
+sahein sahen sahenge sahiye sahiyega sahkar sahke sahna sahne sahni saho sahoge sahogi sahta
+sahte sahti sahunga sahungi sakega sakegi sakenge sakoge sakoon sakun samajha samajhe samajhega
+samajhegi samajhein samajhen samajhenge samajhi samajhiye samajhiyega samajhkar samajhke
+samajhna samajhne samajhni samajho samajhoge samajhogi samajhta samajhte samajhti samajhunga
+samajhungi samay samaye sambhaala sambhaale sambhaalega sambhaalegi sambhaalein sambhaalen
+sambhaalenge sambhaali sambhaaliye sambhaaliyega sambhaalkar sambhaalke sambhaalna sambhaalne
+sambhaalni sambhaalo sambhaaloge sambhaalogi sambhaalta sambhaalte sambhaalti sambhaalunga
+sambhaalungi sambhala sambhale sambhalega sambhalegi sambhalein sambhalen sambhalenge sambhali
+sambhaliye sambhaliyega sambhalkar sambhalke sambhalna sambhalne sambhalni sambhalo sambhaloge
+sambhalogi sambhalta sambhalte sambhalti sambhalunga sambhalungi sameta samete sametega sametegi
+sametein sameten sametenge sameti sametiye sametiyega sametkar sametke sametna sametne sametni
+sameto sametoge sametogi sametta samette sametti sametunga sametungi samjhaega samjhaegi
+samjhaenge samjhaiye samjhakar samjhake samjhana samjhane samjhani samjhao samjhaoge samjhaogi
+samjhata samjhate samjhati samjhaunga samjhaungi samjhaya samjhaye samjhayega samjhayegi
+samjhayenge samjhayi sapna sapne sardi sare sasta saste sasti savere sawere seekha seekhe
+seekhega seekhegi seekhein seekhen seekhenge seekhi seekhiye seekhiyega seekhkar seekhke seekhna
+seekhne seekhni seekho seekhoge seekhogi seekhta seekhte seekhti seekhunga seekhungi seva shaadi
+shaamko shadi shanivar sharmaega sharmaegi sharmaenge sharmaiye sharmakar sharmake sharmana
+sharmane sharmani sharmao sharmaoge sharmaogi sharmata sharmate sharmati sharmaunga sharmaungi
+sharmaya sharmaye sharmayega sharmayegi sharmayenge sharmayi shayd shehar sheher shukravar
+shukriya shuru shuruaat shyad sikha sikhaega sikhaegi sikhaenge sikhaiye sikhakar sikhake
+sikhana sikhane sikhani sikhao sikhaoge sikhaogi sikhata sikhate sikhati sikhaunga sikhaungi
+sikhaya sikhaye sikhayega sikhayegi sikhayenge sikhayi sikhe sikhega sikhegi sikhein sikhen
+sikhenge sikhi sikhiye sikhiyega sikhkar sikhke sikhna sikhne sikhni sikho sikhoge sikhogi
+sikhta sikhte sikhti sikhunga sikhungi soche sochega sochegi sochein sochen sochenge sochi
+sochiye sochiyega sochkar sochke sochna sochne sochni sochoge sochogi sochta sochte sochti
+sochunga sochungi soja sojao somvar sona soye soyi sudhara sudhare sudharega sudharegi sudharein
+sudharen sudharenge sudhari sudhariye sudhariyega sudharkar sudharke sudharna sudharne sudharni
+sudharo sudharoge sudharogi sudharta sudharte sudharti sudharunga sudharungi sunaega sunaegi
+sunaenge sunaiye sunakar sunake sunana sunane sunani sunao sunaoge sunaogi sunata sunate sunati
+sunaunga sunaungi sunaya sunaye sunayega sunayegi sunayenge sunayi sune sunega sunegi sunein
+sunen sunenge suni suniyega sunkar sunke sunne sunoge sunogi sunta sunte sunti sununga sunungi
+swagat tabiyat tabiyet tabtak takleef taraf tarah tareeka tarha tarika tarike taya taye tayega
+tayegi tayein tayen tayenge tayi tayiye tayiyega taykar tayke tayna tayne tayni tayo tayoge
+tayogi tayta tayte tayti tayunga tayungi tbhi teeno thaka thake thakega thakegi thakein thaken
+thakenge thaki thakiye thakiyega thakkar thakke thakna thakne thakni thako thakoge thakogi
+thakta thakte thakti thakunga thakungi thama thame thamega thamegi thamein thamen thamenge thami
+thamiye thamiyega thamkar thamke thamna thamne thamni thamo thamoge thamogi thamta thamte thamti
+thamunga thamungi thand thanda thandi theekhai thikhai thodasa toda tode todega todegi todein
+toden todenge todi todiye todiyega todkar todke todna todne todni todoge todogi todta todte
+todti todunga todungi toota toote tootega tootegi tootein tooten tootenge tooti tootiye
+tootiyega tootkar tootke tootna tootne tootni tooto tootoge tootogi tootta tootte tootti
+tootunga tootungi tumse tuta tute tutega tutegi tutein tuten tutenge tuti tutiye tutiyega tutkar
+tutke tutna tutne tutni tuto tutoge tutogi tutta tutte tutunga tutungi tyohaar tyohar ubala
+ubale ubalega ubalegi ubalein ubalen ubalenge ubali ubaliye ubaliyega ubalkar ubalke ubalna
+ubalne ubalni ubalo ubaloge ubalogi ubalta ubalte ubalti ubalunga ubalungi ubhara ubhare
+ubharega ubharegi ubharein ubharen ubharenge ubhari ubhariye ubhariyega ubharkar ubharke ubharna
+ubharne ubharni ubharo ubharoge ubharogi ubharta ubharte ubharti ubharunga ubharungi udhaar
+udher umeed ummeed unse utara utare utarega utaregi utarein utaren utarenge utari utariye
+utariyega utarkar utarke utarna utarne utarni utaro utaroge utarogi utarta utarte utarti
+utarunga utarungi utha uthaega uthaegi uthaenge uthaiye uthakar uthake uthana uthane uthani
+uthao uthaoge uthaogi uthata uthate uthati uthaunga uthaungi uthaya uthaye uthayega uthayegi
+uthayenge uthayi uthe uthega uthegi uthein uthen uthenge uthi uthiye uthiyega uthkar uthke uthna
+uthne uthni utho uthoge uthogi uthta uthte uthti uthunga uthungi utne utni vaha vahan vajah vakt
+videsh wahaan wajah waqat yaad yaadein yaaro yaaron yadi yahaan yatra zara zaroorat zarurat
+zarurt zor zyaada

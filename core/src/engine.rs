@@ -117,6 +117,9 @@ pub struct GenOptions {
     pub stop_at_sentence_end: bool,
     /// Logit boost for the user's own words at full weight (0 = off).
     pub personal_strength: f32,
+    /// The same for the word the user habitually writes after the one before, as a multiple of
+    /// `personal_strength`.
+    pub follow_strength: f32,
     /// Phrases searched at once (1 = greedy). Truncating models only; others stay greedy.
     pub beam_width: usize,
     /// Also return the other phrases the beam search considered (`Completion::alternatives`,
@@ -143,6 +146,7 @@ impl Default for GenOptions {
             deadline: Duration::from_millis(300),
             stop_at_sentence_end: true,
             personal_strength: 0.0,
+            follow_strength: 0.0,
             beam_width: 1,
             alternatives: false,
             beam_first_word: false,
@@ -257,6 +261,9 @@ struct Vocabulary {
     words: Vec<(String, String, f32)>,
     /// Token of " word" for words that are a single token, with weight.
     whole: HashMap<i32, f32>,
+    /// Lowercased word -> the words the user habitually writes after it: (first token of
+    /// " word", display form, weight).
+    next: HashMap<String, Vec<(i32, String, f32)>>,
 }
 
 /// How the engine takes the cache back to an earlier position.
@@ -645,19 +652,77 @@ impl Engine {
                 *e = e.max(*weight);
             }
         }
-        self.vocab_bias = Vocabulary {
-            words: words.iter().map(|(w, s)| (w.clone(), w.to_lowercase(), *s)).collect(),
-            whole,
-        };
+        self.vocab_bias.words = words.iter().map(|(w, s)| (w.clone(), w.to_lowercase(), *s)).collect();
+        self.vocab_bias.whole = whole;
+    }
+
+    /// Installs what the user habitually writes after a word (`Profile::followers`): the next
+    /// word gets `follow_strength` more, by its weight.
+    pub fn set_followers(&mut self, next: &HashMap<String, Vec<(String, f32)>>) {
+        let tokens = |w: &str| self.tokenize_piece(&format!(" {w}")).first().map(|t| t.0);
+        self.vocab_bias.next = next
+            .iter()
+            .map(|(k, v)| (k.clone(), v.iter().filter_map(|(w, s)| Some((tokens(w)?, w.clone(), *s))).collect()))
+            .collect();
     }
 
     /// Logit boosts for the next token given the text produced so far (`full`: what the
     /// user typed of the current word, or what was generated, whichever is longer) and the
-    /// bytes already generated (`out_len`).
-    fn step_bias(&self, full: &str, out_len: usize, strength: f32) -> Vec<(usize, f32)> {
-        if strength <= 0.0 || self.vocab_bias.words.is_empty() {
+    /// bytes already generated (`out_len`). `before`: the text up to the caret's word.
+    fn step_bias(&self, before: &str, full: &str, out_len: usize, opts: &GenOptions) -> Vec<(usize, f32)> {
+        let strength = opts.personal_strength;
+        if strength <= 0.0 {
             return Vec::new();
         }
+        let mut out = self.follower_bias(before, full, out_len, strength * opts.follow_strength);
+        if !self.vocab_bias.words.is_empty() {
+            out.extend(self.word_bias(full, out_len, strength));
+        }
+        out
+    }
+
+    /// The boost for the word the user habitually writes after the one before (`step_bias`).
+    fn follower_bias(&self, before: &str, full: &str, out_len: usize, strength: f32) -> Vec<(usize, f32)> {
+        if strength <= 0.0 || self.vocab_bias.next.is_empty() {
+            return Vec::new();
+        }
+        let after = |text: &str| {
+            let start = text.char_indices().rev().take_while(|(_, c)| words::is_word_char(*c)).last().map(|(i, _)| i)?;
+            self.vocab_bias.next.get(&text[start..].to_lowercase())
+        };
+        // The end of `before` and what was typed or generated since, enough for two words.
+        let tail = before.char_indices().rev().take(48).last().map_or("", |(i, _)| &before[i..]);
+        let text = format!("{tail}{full}");
+        let done = text.trim_end_matches(words::is_word_char);
+        let partial = &text[done.len()..];
+        let mut bias = Vec::new();
+        // The word being written, as one that follows the word before it.
+        if let Some(next) = done.strip_suffix(' ').and_then(after) {
+            let lower = partial.to_lowercase();
+            for (t, w, s) in next {
+                if partial.is_empty() {
+                    // Before its first letter: " word", the space typed but not generated yet.
+                    if out_len == 0 || !full.ends_with(' ') {
+                        bias.push((*t as usize, s * strength));
+                    }
+                } else if w.len() > partial.len() && w.to_lowercase().starts_with(&lower) {
+                    let desired = format!("{full}{}", w.chars().skip(partial.chars().count()).collect::<String>());
+                    if desired.len() > out_len && desired.is_char_boundary(out_len) {
+                        if let Some(t) = self.tokenize_piece(&desired[out_len..]).first() {
+                            bias.push((t.0 as usize, s * strength));
+                        }
+                    }
+                }
+            }
+        }
+        // The word at the end may be over: what follows it.
+        if !partial.is_empty() && out_len >= full.len() {
+            bias.extend(after(&text).into_iter().flatten().map(|(t, _, s)| (*t as usize, s * strength)));
+        }
+        bias
+    }
+
+    fn word_bias(&self, full: &str, out_len: usize, strength: f32) -> Vec<(usize, f32)> {
         let partial_start = full
             .char_indices()
             .rev()
@@ -1199,7 +1264,7 @@ impl Engine {
         let bias: HashMap<usize, f32> = if opts.personal_strength > 0.0 {
             let full = if out.len() < fragment.len() { prompt.fragment.as_str() } else { std::str::from_utf8(out).unwrap_or("") };
             let mut m = HashMap::new();
-            for (t, b) in self.step_bias(full, out.len(), opts.personal_strength) {
+            for (t, b) in self.step_bias(&prompt.prefix[prompt.header..], full, out.len(), opts) {
                 let e = m.entry(t).or_insert(0.0f32);
                 *e = e.max(b);
             }
@@ -1491,6 +1556,74 @@ impl Engine {
         Ok((out, reason, steps, others, words.confidence(), judge.as_ref().map(Judge::confidence)))
     }
 
+    /// Whether `score_words` works here (truncating models: it needs the beams' sequences).
+    pub fn scores_words(&self) -> bool {
+        self.beams
+    }
+
+    /// Most words `score_words` takes at once.
+    pub const MAX_SCORED: usize = 2 * MAX_BEAMS;
+
+    /// How likely each of `candidates` (with the space in front, if any) is as the next whole
+    /// word after `prefix`: the log-probability of its tokens and of a word ending there.
+    /// Decoded side by side in the beams' sequences, so the prompt's cache stays as it is.
+    /// None for a candidate that is empty or too long.
+    pub fn score_words(&mut self, prefix: &str, candidates: &[String], cancel: &dyn Fn() -> bool) -> Result<Vec<Option<f32>>, GenError> {
+        if !self.beams {
+            return Err(GenError::Failed("this model can't score words".into()));
+        }
+        let tokens = self.tokenize(prefix);
+        self.sync(&tokens, cancel)?;
+        let words: Vec<Vec<LlamaToken>> = candidates.iter().take(Self::MAX_SCORED).map(|c| self.tokenize_piece(c)).collect();
+        let usable = |w: &Vec<LlamaToken>| (1..=16).contains(&w.len());
+        let logits = self.ctx.get_logits_ith(self.logits_index());
+        let norm = self.log_norm(logits, &[]);
+        let mut out: Vec<Option<f32>> = words.iter().map(|w| usable(w).then(|| logits[w[0].0 as usize] - norm)).collect();
+        out.resize(candidates.len(), None);
+        self.batch.clear();
+        let prompt_seq = self.slots[self.active].seq;
+        let mut result = Ok(());
+        // (candidate, how many of its tokens are decoded) per batch entry.
+        let mut entries = Vec::new();
+        for (i, w) in words.iter().enumerate().filter(|(_, w)| usable(w)) {
+            let seq = (self.slots.len() + i) as i32;
+            result = result.and_then(|_| {
+                self.ctx.clear_kv_cache_seq(Some(seq as u32), None, None).map_err(|e| GenError::Failed(format!("seq clear: {e}")))?;
+                self.ctx.copy_kv_cache_seq(prompt_seq, seq, None, None).map_err(|e| GenError::Failed(format!("seq copy: {e}")))
+            });
+            for (k, t) in w.iter().enumerate() {
+                result = result.and_then(|_| {
+                    self.batch.add(*t, (tokens.len() + k) as i32, &[seq], true).map_err(|e| GenError::Failed(format!("batch: {e}")))
+                });
+                entries.push((i, k + 1));
+            }
+        }
+        if result.is_ok() && !entries.is_empty() {
+            result = self.ctx.decode(&mut self.batch).map_err(|e| GenError::Failed(format!("decode: {e}")));
+        }
+        if result.is_ok() {
+            for (at, &(i, done)) in entries.iter().enumerate() {
+                let logits = self.ctx.get_logits_ith(at as i32);
+                let norm = self.log_norm(logits, &[]);
+                let lp = match words[i].get(done) {
+                    Some(t) => logits[t.0 as usize] - norm,
+                    None => {
+                        let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                        let ends: f32 = (0..logits.len()).filter(|&id| self.starts_after_word(id)).map(|id| (logits[id] - max).exp()).sum();
+                        max + ends.max(f32::MIN_POSITIVE).ln() - norm
+                    }
+                };
+                if let Some(s) = out[i].as_mut() {
+                    *s += lp;
+                }
+            }
+        }
+        for i in 0..words.len() {
+            let _ = self.ctx.clear_kv_cache_seq(Some((self.slots.len() + i) as u32), None, None);
+        }
+        result.map(|_| out)
+    }
+
     pub fn complete(
         &mut self,
         prompt: &Prompt,
@@ -1556,7 +1689,7 @@ impl Engine {
             let remaining: &[u8] = if out.len() < fragment.len() { &fragment[out.len()..] } else { &[] };
             let bias = if opts.personal_strength > 0.0 {
                 let full = if out.len() < fragment.len() { &prompt.fragment } else { std::str::from_utf8(&out).unwrap_or("") };
-                self.step_bias(full, out.len(), opts.personal_strength)
+                self.step_bias(&prompt.prefix[prompt.header..], full, out.len(), opts)
             } else {
                 Vec::new()
             };

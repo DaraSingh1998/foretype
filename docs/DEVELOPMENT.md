@@ -126,7 +126,11 @@ $R "$M" --corpus eval/corpus.jsonl --instructions notes.json            # other 
 clang -c -fobjc-arc -fobjc-arc-exceptions -Imac/Sources/CForetypeSpell/include mac/Sources/CForetypeSpell/CForetypeSpell.m -o build/spell-guard.o
 swiftc -O -Imac/Sources/CForetypeSpell/include tools/spell-map/main.swift mac/Sources/Foretype/Speller.swift build/spell-guard.o -o build/spell-map
 build/spell-map eval/corpus.jsonl > build/spell-map.json                # the app's spell verdicts
-$R "$M" --corpus eval/corpus.jsonl --spell build/spell-map.json         # typo gate + autocorrect
+$R "$M" --corpus eval/corpus.jsonl --spell build/spell-map.json         # typo gate + autocorrect, the checker's verdicts alone (server backends)
+$R "$M" --corpus eval/corpus.jsonl --beam 3 --speller build/spell-map   # spelling judged by the model (D61), the checker asked live as in the app; add --snapshot-spelling for the old rules
+$R "$M" --corpus eval/corpus-typos.jsonl --typos --half dev --beam 3 --speller build/spell-map   # typing mistakes: continued, fixed, wrongly fixed ([--only en-|hng-|common-], -v lists them)
+python3 tools/make-typos.py > eval/corpus-typos.jsonl                   # rebuilds that corpus
+$R "$M" --corpus eval/corpus-repeat.jsonl --personal-loo --on-only --follow 0   # without habitual next words (D62; 1 is the default)
 $R "$M" --corpus eval/corpus-multiwindow.jsonl --context-mode both      # other app's text + focused window (none|focused|other|both; other-screen|both-screen = Phase A's stand-in)
 $R "$M" --corpus eval/corpus-multiwindow.jsonl --context-mode both --distractors 3 [--other-recent] [--other-tokens N]
 $R "$M" --corpus eval/corpus-multiwindow.jsonl --ctx-bench --n-ctx 8192 # long-context latency and memory, one n_ctx per process
@@ -142,7 +146,9 @@ Other flags: `--words N` (suggestion length), `--no-prefetch`, `--no-examples`, 
 (default f16; the app uses q8_0 while other apps' text is on), `--fa on|off` (default: llama.cpp decides, on with Metal), `--slots N`
 (default 2), `--kv-cells N` (default `n_ctx` per slot; the app shares one context's cells under 16 GB),
 `--saved-mb N` (default 0),
-`--remote-model NAME` (OpenAI-compatible). `FORETYPE_DEBUG=1` prints per-request prefill
+`--remote-model NAME` (OpenAI-compatible), `--deadline MS` (default 300 as in the app; raise it
+when several replays share the GPU, or results depend on the load), `--margin A[,B]` and
+`--spell-min P` (`fix_margin`, `fix_margin_hinglish`, `spell_min_confidence`). `FORETYPE_DEBUG=1` prints per-request prefill
 and generation timings.
 
 Without `--default-instructions` or `--instructions` the replay has no custom instructions,

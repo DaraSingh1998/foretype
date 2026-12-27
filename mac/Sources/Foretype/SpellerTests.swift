@@ -83,6 +83,16 @@ enum SpellerSelfTest {
         t += Speller.firstPause
         check(annotated(speller, "recieve ").spellCorrection == "receive", "and the failure wasn't cached as no correction")
 
+        // The core's own question about a word: guesses, correction first; a failure is no answer.
+        speller = Speller(checker: fake, now: { t })
+        fake.raising = ["guesses"]
+        check(speller.lookUp("recieve") == nil, "raising guesses leave the word unasked")
+        fake.raising = []
+        t += Speller.firstPause
+        check(speller.lookUp("recieve")?.guesses == ["receive"] && speller.lookUp("recieve")?.known == false, "and the guesses come once it answers")
+        let asked = Speller().lookUp("adress")
+        check(asked?.known == false && asked?.guesses.contains("address") == true, "the real checker's guesses hold the word meant")
+
         // The real checker. Verdicts depend on this Mac's language, so only that there is one.
         let real = annotated(Speller(), "the")
         check(!real.spellFragment.isEmpty, "the real checker answers through the guard (\(real.spellFragment))")

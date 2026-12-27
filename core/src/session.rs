@@ -119,6 +119,11 @@ impl Session {
         self.cache.retain(|(k, _, _, _)| *k != field_key);
     }
 
+    /// What the replacement showing for exactly this text would replace.
+    pub fn replacing(&self, field_key: u64, text_before: &str) -> Option<&str> {
+        (field_key == self.field_key && text_before == self.base && !self.suggestion.is_empty() && !self.replace.is_empty()).then_some(self.replace.as_str())
+    }
+
     pub fn dismiss(&mut self, field_key: u64, text_before: &str) {
         self.dismissed = Some((field_key, text_before.to_string()));
         self.clear();

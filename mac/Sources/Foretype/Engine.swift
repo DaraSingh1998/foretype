@@ -121,6 +121,22 @@ final class EngineBridge {
         }, ctx)
     }
 
+    /// Answers the core's questions about single words (D61, `Speller.lookUpJSON`). Called on
+    /// the core's engine thread and on the one that submits.
+    private var speller: ((String) -> String?)?
+
+    func setSpeller(_ f: @escaping (String) -> String?) {
+        guard let handle else { return }
+        speller = f
+        let ctx = Unmanaged.passUnretained(self).toOpaque()
+        ft_engine_set_speller(handle, { ctx, word in
+            guard let ctx, let word else { return nil }
+            let me = Unmanaged<EngineBridge>.fromOpaque(ctx).takeUnretainedValue()
+            guard let out = me.speller?(String(cString: word)) else { return nil }
+            return strdup(out)
+        }, ctx)
+    }
+
     /// Settings as the core's JSON (`Controller.coreSettingsJSON`). With `"paused": true` the
     /// core drops its work, frees the model and reports `.status("paused", ...)`; `submit`
     /// and `warm` are then answered or ignored without waking it.

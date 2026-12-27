@@ -24,6 +24,7 @@ pub mod privacy;
 pub mod phrases;
 pub mod profile;
 pub mod session;
+pub mod spelling;
 pub mod words;
 
 use std::collections::{HashMap, HashSet};
@@ -127,8 +128,18 @@ pub struct Settings {
     pub emoji: bool,
     /// Offer the spell checker's correction for a misspelled word just finished.
     pub autocorrect: bool,
-    /// No suggestion while the partial word can't become a real word (Cotypist's rule).
+    /// No suggestion while the partial word can't become a real word (Cotypist's rule), nor one
+    /// that finishes it as no word the spell checker knows (D61, `spell_min_confidence`).
     pub typo_gate: bool,
+    /// Spelling fixes the model judged (D61): how much likelier (in log-probability, the slip
+    /// included) a fix must be than the word as typed. Below 0: the spell checker's word that
+    /// it is none counts too ("seperate" is nearly as common as "separate")...
+    pub fix_margin: f32,
+    /// ...but not in romanized Hindi, whose words it doesn't know.
+    pub fix_margin_hinglish: f32,
+    /// A suggestion that finishes the word being typed as one the spell checker doesn't know
+    /// shows only when that word is at least this likely (names, jargon).
+    pub spell_min_confidence: f32,
     /// Suggest in the middle of a line too (built-in engine; at most 3 words, cut where the
     /// suggestion would repeat the rest of the line).
     pub mid_line: bool,
@@ -172,6 +183,9 @@ pub struct Settings {
     /// With `personalize`: what the user wrote after the same words before is offered without
     /// the model (D54, `phrases`).
     pub phrases: bool,
+    /// With `personalize`: the boost for the word the user habitually writes after the one
+    /// before, as a multiple of the word boost (D62). Off in Hinglish fields.
+    pub follow_strength: f32,
 }
 
 impl Settings {
@@ -222,6 +236,9 @@ impl Default for Settings {
             emoji: true,
             autocorrect: true,
             typo_gate: true,
+            fix_margin: -1.0,
+            fix_margin_hinglish: 2.5,
+            spell_min_confidence: 0.5,
             mid_line: false,
             beam_width: 1,
             alternatives: false,
@@ -237,6 +254,7 @@ impl Default for Settings {
             beam_rank_by_sum: false,
             extend_min: 0.05,
             phrases: true,
+            follow_strength: 1.0,
         }
     }
 }
@@ -403,6 +421,13 @@ struct Shared {
     examples: Mutex<HashMap<u64, Vec<String>>>,
     /// The built-in engine is loaded: it can trim mid-line suggestions (set by the worker).
     mid_line_ok: AtomicBool,
+    /// The built-in engine is loaded and can score words (`Engine::score_words`; set by the
+    /// worker): with a `speller`, spelling is judged there (D61).
+    scores: AtomicBool,
+    /// The shell's spell checker (`ft_engine_set_speller`).
+    speller: RwLock<Option<spelling::Speller>>,
+    /// Words (lowercased) the user dismissed a fix for: left alone until the app quits.
+    kept: Mutex<HashSet<String>>,
     /// The shell's completer for the "shell" backend.
     completer: backend::CompleterSlot,
     /// The user's own details (`ft_engine_set_details`), for fills.
@@ -509,6 +534,9 @@ impl Core {
             phrases: Mutex::new((0, phrases::PhraseIndex::default())),
             examples: Mutex::new(HashMap::new()),
             mid_line_ok: AtomicBool::new(false),
+            scores: AtomicBool::new(false),
+            speller: RwLock::new(None),
+            kept: Mutex::new(HashSet::new()),
             completer: backend::CompleterSlot::default(),
             details: RwLock::new(UserDetails::default()),
             writer: RwLock::new(String::new()),
@@ -550,6 +578,13 @@ impl Core {
     /// on macOS). It runs on the engine thread and may block.
     pub fn set_completer(&self, completer: backend::Completer) {
         *self.shared.completer.write().unwrap() = Some(completer);
+    }
+
+    /// Installs the shell's spell checker (D61). It is asked about single words from the engine
+    /// thread and from `submit`'s; without it, or without the built-in engine, the snapshot's
+    /// own verdicts decide alone.
+    pub fn set_speller(&self, speller: spelling::Speller) {
+        *self.shared.speller.write().unwrap() = Some(speller);
     }
 
     pub fn configure(&self, settings: Settings) {
@@ -775,21 +810,7 @@ impl Core {
 
     /// Shows `text` in place of `replace` at the end of the text before the caret.
     fn emit_replacement(&self, snap: &Snapshot, replace: &str, text: &str, source: &'static str, label: String) {
-        self.shared.session.lock().unwrap().set_replacement(snap.field_key, &snap.text_before, replace, text);
-        (self.shared.sink)(&Event::Suggestion {
-            revision: snap.revision,
-            text: text.to_string(),
-            source,
-            reason: None,
-            ms: None,
-            prefilled: None,
-            stop: None,
-            replace: Some(replace.to_string()),
-            label: Some(label),
-            alternatives: Vec::new(),
-            confidence: None,
-            greedy: None,
-        });
+        emit_replacement(&self.shared, snap, replace, text, source, label, None);
     }
 
     /// Offers one of the user's details. Not logged: the value is personal.
@@ -909,8 +930,7 @@ impl Core {
         self.to_document(&mut snap, &settings);
         let aid = details::fill(&snap.text_before, &self.shared.details.read().unwrap()).is_some()
             || (settings.emoji && emoji::typed_shortcode(&snap.text_before).is_some())
-            || !snap.spell_word.is_empty()
-            || (settings.typo_gate && snap.spell_fragment == "typo")
+            || (!judges_spelling(&self.shared) && (!snap.spell_word.is_empty() || (settings.typo_gate && snap.spell_fragment == "typo")))
             || privacy::typing_address(&snap.text_before);
         if gated || dismissed || aid || !line_suffix(&snap).is_empty() {
             return self.warm(snap);
@@ -986,7 +1006,25 @@ impl Core {
             let texts: Vec<String> = history.records().iter().map(|r| privacy::redact(&r.text).into_owned()).collect();
             *index = (gen, phrases::PhraseIndex::new(texts.iter().map(String::as_str)));
         }
-        index.1.lookup(&snap.text_before, settings.length_words.max(1))
+        let phrase = index.1.lookup(&snap.text_before, settings.length_words.max(1))?;
+        drop(index);
+        // The history may hold the user's own typos: a phrase with one isn't offered again.
+        let typed = words::fragment_word(words::split_fragment(&snap.text_before).1);
+        let clean = format!("{typed}{phrase}").split(|c: char| !words::is_word_char(c)).all(|w| self.spelled_right(w));
+        clean.then_some(phrase)
+    }
+
+    /// Whether a word of the user's may be offered back: known to the spell checker, romanized
+    /// Hindi, a name or code, or a habit. True without a spell checker.
+    fn spelled_right(&self, w: &str) -> bool {
+        let lower = w.to_lowercase();
+        if w.chars().count() < 3 || lower != w || !w.chars().all(words::is_letter) || hinglish::is_word(&lower) {
+            return true;
+        }
+        if self.shared.profile.lock().unwrap().is_habit(&lower) {
+            return true;
+        }
+        ask_speller(&self.shared, w).is_none_or(|l| l.known || l.guesses.is_empty())
     }
 
     /// The user's details, emoji shortcodes, autocorrect and the typo gate, which answer
@@ -1009,6 +1047,11 @@ impl Core {
                 }
                 return Some(());
             }
+        }
+        // With the built-in engine and a spell checker to ask, the worker judges the spelling
+        // once the model has answered (`check_spelling`, D61).
+        if judges_spelling(&self.shared) {
+            return None;
         }
         if settings.autocorrect {
             if let Some((replace, text)) = self.correction(snap) {
@@ -1040,7 +1083,7 @@ impl Core {
         hinglish::has_prefix(&lower)
             || hinglish::in_context(before)
             || words::has_word(before, &lower, true)
-            || self.shared.profile.lock().unwrap().has_prefix(&lower)
+            || self.shared.profile.lock().unwrap().has_habit_prefix(&lower)
     }
 
     /// `(replace, insert)` for the misspelled word just finished, when it should be fixed:
@@ -1070,7 +1113,7 @@ impl Core {
             || hinglish::is_word(&lower)
             || hinglish::in_context(before)
             || words::has_word(before, &lower, false)
-            || self.shared.profile.lock().unwrap().knows(&lower)
+            || self.shared.profile.lock().unwrap().is_habit(&lower)
         {
             return None;
         }
@@ -1156,7 +1199,12 @@ impl Core {
     /// Hides the suggestion and suppresses new ones until the text changes.
     pub fn dismiss(&self, field_key: u64, text_before: &str) {
         self.shared.latest.fetch_add(1, Ordering::SeqCst);
-        self.shared.session.lock().unwrap().dismiss(field_key, text_before);
+        let mut session = self.shared.session.lock().unwrap();
+        // Esc on a fix: the word was meant as typed.
+        if let Some(word) = session.replacing(field_key, text_before) {
+            self.shared.kept.lock().unwrap().insert(word.trim().to_lowercase());
+        }
+        session.dismiss(field_key, text_before);
     }
 }
 
@@ -1172,6 +1220,25 @@ impl Drop for Core {
             let _ = w.join();
         }
     }
+}
+
+/// Shows `text` in place of `replace` at the end of the text before the caret.
+fn emit_replacement(shared: &Shared, snap: &Snapshot, replace: &str, text: &str, source: &'static str, label: String, ms: Option<f64>) {
+    shared.session.lock().unwrap().set_replacement(snap.field_key, &snap.text_before, replace, text);
+    (shared.sink)(&Event::Suggestion {
+        revision: snap.revision,
+        text: text.to_string(),
+        source,
+        reason: None,
+        ms,
+        prefilled: None,
+        stop: None,
+        replace: Some(replace.to_string()),
+        label: Some(label),
+        alternatives: Vec::new(),
+        confidence: None,
+        greedy: None,
+    });
 }
 
 /// The rest of the caret's line when the caret is mid-line (more than spaces follow it).
@@ -1273,6 +1340,232 @@ fn without_others(p: &Prompt) -> Option<Prompt> {
     p.without_others()
 }
 
+/// The spelling of a word is judged by the worker (D61): the built-in engine can score words
+/// and there is a spell checker to ask.
+fn judges_spelling(shared: &Shared) -> bool {
+    shared.scores.load(Ordering::SeqCst) && shared.speller.read().unwrap().is_some()
+}
+
+fn ask_speller(shared: &Shared, word: &str) -> Option<spelling::Lookup> {
+    shared.speller.read().unwrap().as_ref().and_then(|ask| ask(word))
+}
+
+/// What the spelling check makes of a completion (D61).
+#[derive(Debug, PartialEq)]
+enum Spelled {
+    /// Nothing to say: the suggestion shows, or not, as it would.
+    Fine,
+    /// `insert` is meant instead of `typed`, the end of the text before the caret.
+    Fix { typed: String, insert: String },
+    /// The suggestion, with the word it finishes spelled right.
+    Finish(String),
+    /// The suggestion finishes the word as no word.
+    Hide,
+}
+
+/// Known words lately suggested for the word being typed: what was meant when the typing
+/// leaves one with a slip ("tom|orrow", then "tommo").
+#[derive(Default)]
+struct RecentWords {
+    field: u64,
+    /// The text before the word.
+    before: String,
+    words: Vec<String>,
+}
+
+impl RecentWords {
+    fn at(&mut self, field: u64, before: &str) -> &mut Vec<String> {
+        if self.field != field || self.before != before {
+            (self.field, self.before) = (field, before.to_string());
+            self.words.clear();
+        }
+        &mut self.words
+    }
+}
+
+/// What a slip in the last letter typed takes off a fix's score.
+const LAST_LETTER: f32 = 6.0;
+
+/// A word that could have been meant, and what speaks for it besides the text before it: the
+/// slips it takes to have typed what was typed, and the user's habit of writing it.
+struct Meant {
+    word: String,
+    bonus: f32,
+}
+
+/// The likeliest of `meant` after `prefix` (`lead`: the space in front of the word), if it
+/// beats `typed` (its own `bonus` counted) by `margin`.
+#[allow(clippy::too_many_arguments)]
+fn likeliest(shared: &Shared, e: &mut Engine, prefix: &str, lead: &str, typed: &Meant, meant: &[Meant], margin: f32, cancel: &dyn Fn() -> bool) -> Option<usize> {
+    if prefix.trim().is_empty() || meant.is_empty() {
+        return None;
+    }
+    let all: Vec<String> = std::iter::once(typed).chain(meant).map(|m| format!("{lead}{}", m.word)).collect();
+    let scores = e.score_words(prefix, &all, cancel).ok()?;
+    let as_typed = scores[0].unwrap_or(-60.0) + typed.bonus;
+    let (best, score) = scores[1..].iter().zip(meant).enumerate().filter_map(|(i, (s, m))| Some((i, (*s)? + m.bonus))).max_by(|a, b| a.1.total_cmp(&b.1))?;
+    if debug() {
+        let rev = shared.latest.load(Ordering::SeqCst);
+        eprintln!("[foretype] rev={rev} spelling: {:?} {as_typed:.1}, best {:?} {score:.1}", typed.word, meant[best].word);
+    }
+    (score >= as_typed + margin).then_some(best)
+}
+
+/// Judges the spelling of the word at the caret (D61): the one just finished, or the one the
+/// completion `text` finishes. Costs a spell checker call on a word it knows; on one it
+/// doesn't, a look at what could have been meant, scored by the model. `finished`: the word
+/// just finished was judged already (that needs no completion).
+#[allow(clippy::too_many_arguments)]
+fn check_spelling(
+    shared: &Shared,
+    engine: &mut Runner,
+    snap: &Snapshot,
+    served: &Prompt,
+    text: &str,
+    confidence: Option<f32>,
+    settings: &Settings,
+    recent: &mut RecentWords,
+    finished: bool,
+    cancel: &dyn Fn() -> bool,
+) -> Spelled {
+    let Runner::Local(e) = engine else { return Spelled::Fine };
+    if !judges_spelling(shared) || !(settings.autocorrect || settings.typo_gate) {
+        return Spelled::Fine;
+    }
+    let margin = |before: &str| if hinglish::in_context(before) { settings.fix_margin_hinglish } else { settings.fix_margin };
+    let habit = |w: &str| shared.profile.lock().unwrap().habit(&w.to_lowercase());
+    let left_alone = |w: &str, before: &str| {
+        let lower = w.to_lowercase();
+        spelling::is_special(w, before)
+            || hinglish::is_word(&lower)
+            || words::has_word(before, &lower, false)
+            || shared.kept.lock().unwrap().iter().any(|k| lower.starts_with(k.as_str()))
+    };
+    // Candidates by word, whatever they come from; `prefix`: `typed` is only its start.
+    let gather = |typed: &str, before: &str, from: Vec<String>, prefix: bool| {
+        let mut out: Vec<Meant> = Vec::new();
+        let near = if hinglish::in_context(before) { hinglish::near(typed, prefix) } else { Vec::new() };
+        let own = shared.profile.lock().unwrap().near(typed, prefix);
+        for w in from.into_iter().chain(near).chain(own) {
+            let w = spelling::match_case(typed, &w);
+            let Some(slip) = spelling::slip_score(typed, &w, prefix) else { continue };
+            if w != typed && !out.iter().any(|m| m.word == w) && out.len() + 1 < Engine::MAX_SCORED {
+                let bonus = slip + habit(&w);
+                out.push(Meant { word: w, bonus });
+            }
+        }
+        out
+    };
+
+    if let Some((before, word, spaces)) = spelling::finished_word(&snap.text_before) {
+        if finished || !settings.autocorrect || left_alone(word, before) {
+            return Spelled::Fine;
+        }
+        let Some(l) = ask_speller(shared, word).filter(|l| !l.known) else { return Spelled::Fine };
+        let meant = gather(word, before, l.guesses, false);
+        // The prompt up to the word: what the model saw, less the word itself.
+        let Some(prefix) = served.prefix.strip_suffix(word) else { return Spelled::Fine };
+        let (prefix, lead) = prefix.strip_suffix(' ').map_or((prefix, ""), |p| (p, " "));
+        let typed = Meant { word: word.to_string(), bonus: habit(word) };
+        return match likeliest(shared, e, prefix, lead, &typed, &meant, margin(before), cancel) {
+            Some(i) => Spelled::Fix { typed: format!("{word}{spaces}"), insert: format!("{}{spaces}", meant[i].word) },
+            None => Spelled::Fine,
+        };
+    }
+
+    // The caret inside a word: what is before it is only a part, and a fix would leave the rest.
+    if spelling::inside_word(&snap.text_before, &snap.text_after) {
+        return Spelled::Fine;
+    }
+    let (before, fragment) = words::split_fragment(&snap.text_before);
+    let typed = words::fragment_word(fragment);
+    let head = spelling::head(text);
+    if typed.is_empty() || !typed.chars().all(|c| words::is_letter(c) || c == '\'') || text[head.len()..].starts_with(words::is_word_char) {
+        return Spelled::Fine;
+    }
+    let recent = recent.at(snap.field_key, before);
+    let full = format!("{typed}{head}");
+    if left_alone(&full, before) || (text.is_empty() && snap.spell_fragment != "typo") {
+        return Spelled::Fine;
+    }
+    let Some(l) = ask_speller(shared, &full) else { return Spelled::Fine };
+    if l.known {
+        if !head.is_empty() && !recent.contains(&full) {
+            recent.push(full);
+            if recent.len() > 4 {
+                recent.remove(0);
+            }
+        }
+        return Spelled::Fine;
+    }
+    let n = typed.chars().count();
+    if n < 2 {
+        return Spelled::Fine;
+    }
+    // Two letters say too little to name another word; the suggestion can still be nonsense.
+    let mut from = if n > 2 { l.guesses } else { Vec::new() };
+    from.extend(recent.iter().filter(|_| n > 2).cloned());
+    let mut meant = if n > 2 { gather(typed, before, from, true) } else { Vec::new() };
+    // A slip in the last letter alone may as well be the start of another word: the next
+    // letter tells.
+    let sooner = &typed[..typed.char_indices().last().map_or(0, |(i, _)| i)];
+    for m in meant.iter_mut().filter(|m| !m.word.starts_with(typed) && spelling::slips(sooner, &m.word, true) == 0.0) {
+        m.bonus -= LAST_LETTER;
+    }
+    // What is typed is a word already ("second"), and only the suggestion made it none: it can
+    // be continued to another word, not replaced.
+    let whole = hinglish::is_word(&typed.to_lowercase()) || ask_speller(shared, typed).is_some_and(|l| l.known);
+    // In Hinglish an English word half typed ("kitc") is close to many Hindi ones: there a fix
+    // waits until no word starts like this.
+    let started = hinglish::in_context(before) && snap.spell_fragment != "typo";
+    if whole || started {
+        meant.retain(|m| m.word.starts_with(typed));
+    }
+    let lead = if fragment.starts_with(' ') { " " } else { "" };
+    let same = Meant { bonus: habit(&full), word: full };
+    if let Some(i) = likeliest(shared, e, &served.prefix, lead, &same, &meant, margin(before), cancel) {
+        let word = &meant[i].word;
+        if let Some(rest) = word.strip_prefix(typed) {
+            return Spelled::Finish(format!("{rest}{}", &text[head.len()..]));
+        }
+        if settings.autocorrect {
+            return Spelled::Fix { typed: typed.to_string(), insert: word.clone() };
+        }
+    }
+    // No better word: a name or jargon the model is sure of, or nothing worth showing.
+    let sure = confidence.unwrap_or(1.0) >= settings.spell_min_confidence;
+    let habitual = shared.profile.lock().unwrap().is_habit(&same.word.to_lowercase());
+    if !settings.typo_gate || snap.force || sure || habitual || hinglish::in_context(before) {
+        return Spelled::Fine;
+    }
+    Spelled::Hide
+}
+
+/// Words before others whose habitual next words steer the model.
+const FOLLOWER_CONTEXTS: usize = 4000;
+
+/// Own words checked at a time while idle: a request waits a few milliseconds at most.
+const TYPO_CHECKS: usize = 16;
+
+/// Whether a word from the user's history is a typo rather than theirs: unknown to the spell
+/// checker, not a name or Hindi, one small slip from a word it offers, and not written more
+/// often than that one.
+fn is_own_typo(shared: &Shared, w: &str) -> bool {
+    let lower = w.to_lowercase();
+    if lower != w || !w.chars().all(words::is_letter) || hinglish::is_word(&lower) {
+        return false;
+    }
+    let Some(l) = ask_speller(shared, w).filter(|l| !l.known) else { return false };
+    let p = shared.profile.lock().unwrap();
+    l.guesses.iter().any(|g| spelling::slips(w, g, false) <= 1.0 && (!p.is_habit(&lower) || p.count(&g.to_lowercase()) >= p.count(&lower)))
+}
+
+/// Offers `insert` for `typed`, the end of the job's text.
+fn offer_fix(shared: &Shared, job: &Job, typed: &str, insert: &str) {
+    let ms = job.queued.elapsed().as_secs_f64() * 1000.0;
+    emit_replacement(shared, &job.snapshot, typed, insert, "autocorrect", typed.trim_end().to_string(), Some(ms));
+}
+
 struct RemoteConfig {
     kind: String,
     url: String,
@@ -1298,6 +1591,12 @@ impl Runner {
         match self {
             Runner::Local(e) => e.set_vocabulary(words),
             Runner::Remote(b) => b.set_vocabulary(words),
+        }
+    }
+
+    fn set_followers(&mut self, next: &HashMap<String, Vec<(String, f32)>>) {
+        if let Runner::Local(e) = self {
+            e.set_followers(next);
         }
     }
 
@@ -1347,13 +1646,15 @@ fn plan(e: &Engine, shared: &Shared, field: u64, target: &Prompt, live: Option<&
     (target, tokens, None)
 }
 
-/// Generation options for a request from the settings.
-fn gen_options(settings: &Settings, mid_line: bool) -> GenOptions {
+/// Generation options for a request, from the settings and the text `before` the caret.
+fn gen_options(settings: &Settings, mid_line: bool, before: &str) -> GenOptions {
     GenOptions {
         max_words: if mid_line { settings.length_words.clamp(1, 3) } else { settings.length_words.max(1) },
         deadline: Duration::from_millis(settings.deadline_ms),
         stop_at_sentence_end: settings.stop_at_sentence_end,
         personal_strength: settings.personal_strength(),
+        // In Hinglish the word before says too little about the next one: it cost typing (D62).
+        follow_strength: if hinglish::in_context(before) { 0.0 } else { settings.follow_strength },
         beam_width: settings.beam_width,
         alternatives: settings.alternatives,
         beam_first_word: settings.beam_first_word,
@@ -1473,6 +1774,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
         match Engine::load(&cfg) {
             Ok(e) => {
                 shared.mid_line_ok.store(true, Ordering::SeqCst);
+                shared.scores.store(e.scores_words(), Ordering::SeqCst);
                 (shared.sink)(&Event::Status {
                     state: "ready",
                     detail: format!("loaded in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0),
@@ -1501,6 +1803,10 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
     let mut live: Option<(u64, Prompt)> = None;
     let mut background = false;
     let mut last_request = Instant::now();
+    let mut recent = RecentWords::default();
+    // The user's words by whether they are typos, and those still to check (heaviest last).
+    let mut typos: HashMap<String, bool> = HashMap::new();
+    let mut unchecked: Vec<String> = Vec::new();
     let publish = |e: &Engine| *shared.cache.lock().unwrap() = e.stats();
 
     loop {
@@ -1583,6 +1889,23 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                     }
                     background = false;
                 }
+                // The user's words the spell checker hasn't seen: a typo written twice must
+                // not be one the model is steered to (D61).
+                if !unchecked.is_empty() && judges_spelling(&shared) {
+                    drop(pending);
+                    let batch = unchecked.split_off(unchecked.len().saturating_sub(TYPO_CHECKS));
+                    let mut found = false;
+                    for w in batch {
+                        let typo = is_own_typo(&shared, &w);
+                        found |= typo;
+                        typos.insert(w, typo);
+                    }
+                    if found {
+                        applied_gen = 0;
+                    }
+                    pending = shared.pending.lock().unwrap();
+                    continue;
+                }
                 // Idle: free the model's memory (Cotypist does the same) until needed again.
                 let unload_after = shared.settings.read().unwrap().unload_after_s;
                 let local = engine_slot.as_ref().is_some_and(Runner::is_local);
@@ -1618,8 +1941,18 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
         let engine = engine_slot.as_mut().unwrap();
         let gen = shared.profile_gen.load(Ordering::SeqCst);
         if gen != applied_gen && shared.settings.read().unwrap().personalize {
-            let words = shared.profile.lock().unwrap().weighted_words(3000, 2);
+            let (mut words, followers) = {
+                let p = shared.profile.lock().unwrap();
+                (p.weighted_words(3000, 2), p.followers(FOLLOWER_CONTEXTS))
+            };
+            // Words no longer in the history (cleared) are forgotten here too.
+            let now: HashSet<&str> = words.iter().map(|(w, _)| w.as_str()).collect();
+            typos.retain(|w, _| now.contains(w.as_str()));
+            // Known typos stay out at once; words not looked at yet are checked while idle.
+            words.retain(|(w, _)| typos.get(w) != Some(&true));
+            unchecked = words.iter().map(|(w, _)| w.clone()).filter(|w| !typos.contains_key(w)).rev().collect();
             engine.set_vocabulary(&words);
+            engine.set_followers(&followers);
             applied_gen = gen;
         }
         let rev = job.revision;
@@ -1666,7 +1999,7 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                     alternatives: true,
                     // Asked for, so never held back: nothing to judge.
                     greedy_judge: false,
-                    ..gen_options(&settings, !job.prompt.suffix.is_empty())
+                    ..gen_options(&settings, !job.prompt.suffix.is_empty(), &job.text_before)
                 };
                 let (result, _, _) = serve(engine, &shared, &job, &opts, &cancel, &mut live, &mut background);
                 let alts = match result {
@@ -1718,7 +2051,21 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                     }
                 }
                 let mid_line = !job.prompt.suffix.is_empty();
-                let opts = gen_options(&settings, mid_line);
+                let opts = gen_options(&settings, mid_line, &job.text_before);
+                // A word just finished is judged before the completion, which a fix makes
+                // needless; after it when that would prefill a new header in the way (D47).
+                let judged = spelling::finished_word(&job.text_before).is_some()
+                    && matches!(engine, Runner::Local(e) if e.cost(&e.tokenize(&job.prompt.prefix)) <= FAST_PREFILL);
+                if judged {
+                    let spelled = check_spelling(&shared, engine, &job.snapshot, &job.prompt, "", None, &settings, &mut recent, false, &cancel);
+                    if cancel() {
+                        continue;
+                    }
+                    if let Spelled::Fix { typed, insert } = spelled {
+                        offer_fix(&shared, &job, &typed, &insert);
+                        continue;
+                    }
+                }
                 let (result, served, _) = serve(engine, &shared, &job, &opts, &cancel, &mut live, &mut background);
                 match result {
                     Ok(mut c) => {
@@ -1740,6 +2087,37 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                         }
                         if cancel() {
                             continue;
+                        }
+                        let mut alts = alts;
+                        match check_spelling(&shared, engine, &job.snapshot, &served, &c.text, c.confidence, &settings, &mut recent, judged, &cancel) {
+                            Spelled::Fine => {}
+                            _ if cancel() => continue,
+                            Spelled::Fix { typed, insert } => {
+                                offer_fix(&shared, &job, &typed, &insert);
+                                continue;
+                            }
+                            Spelled::Finish(text) => {
+                                c.text = text;
+                                alts.clear();
+                            }
+                            Spelled::Hide => {
+                                shared.session.lock().unwrap().clear();
+                                (shared.sink)(&Event::Suggestion {
+                                    revision: rev,
+                                    text: String::new(),
+                                    source: "policy",
+                                    reason: Some("typo".into()),
+                                    ms: Some(queue_ms),
+                                    prefilled: Some(c.prefilled_tokens),
+                                    stop: Some(c.stop),
+                                    replace: None,
+                                    label: None,
+                                    alternatives: Vec::new(),
+                                    confidence: c.confidence,
+                                    greedy: c.greedy,
+                                });
+                                continue;
+                            }
                         }
                         // Held back by the confidence gate (D51): nothing shows, and nothing is
                         // left to type through or to prefetch after.
@@ -1804,7 +2182,8 @@ fn worker_loop(shared: Arc<Shared>, cfg: EngineConfig, remote: Option<RemoteConf
                             if !busy() {
                                 if let Ok(mut p) = engine.complete(&prompt, &opts, &busy) {
                                     p.text = context::strip_marker_echo(&p.text).to_string();
-                                    if !p.text.trim().is_empty() && confident(&settings, &prompt, &p) {
+                                    let fine = check_spelling(&shared, engine, &next, &prompt, &p.text, p.confidence, &settings, &mut recent, false, &busy) == Spelled::Fine;
+                                    if fine && !p.text.trim().is_empty() && confident(&settings, &prompt, &p) {
                                         let alts = offered(&p);
                                         shared.session.lock().unwrap().remember(job.field_key, &next.text_before, &p.text, &alts);
                                         if debug() {
@@ -2156,6 +2535,66 @@ mod tests {
         c.shared.session.lock().unwrap().set(1, "I will rec", "ieve the notes", &[]);
         c.submit(Snapshot { revision: 2, spell_fragment: "typo".into(), ..snap(1, "I will recie") });
         assert_eq!(suggestion_for(&rx, 2).3.as_deref(), Some("typo"));
+    }
+
+    /// `core_with_events` as if the built-in engine had loaded, with a spell checker that knows
+    /// every word but "recieve" and its starts from "recie".
+    fn judging_core() -> (Core, std::sync::mpsc::Receiver<Event>) {
+        let (c, rx) = core_with_events();
+        c.set_speller(Box::new(|w| {
+            let known = !w.starts_with("recie");
+            Some(spelling::Lookup { known, guesses: if known { Vec::new() } else { vec!["receive".into()] } })
+        }));
+        c.shared.scores.store(true, Ordering::SeqCst);
+        (c, rx)
+    }
+
+    #[test]
+    fn the_worker_judges_spelling_when_it_can() {
+        let (c, rx) = judging_core();
+        // Neither the gate nor the checker's first guess answers at once: the model is asked.
+        c.submit(Snapshot { revision: 1, spell_fragment: "typo".into(), ..snap(1, "I will recie") });
+        assert_eq!(suggestion_for(&rx, 1).1, "pending");
+        c.submit(Snapshot { revision: 2, spell_word: "recieve".into(), spell_correction: "receive".into(), ..snap(1, "I will recieve ") });
+        assert_eq!(suggestion_for(&rx, 2).1, "pending");
+    }
+
+    #[test]
+    fn esc_on_a_fix_keeps_the_word() {
+        let (c, _rx) = judging_core();
+        let sn = snap(1, "I will recieve ");
+        emit_replacement(&c.shared, &sn, "recieve ", "receive ", "autocorrect", "recieve".into(), None);
+        c.dismiss(1, "I will recieve ");
+        assert!(c.shared.kept.lock().unwrap().contains("recieve"));
+        // Esc on an ordinary suggestion keeps nothing.
+        c.shared.session.lock().unwrap().set(1, "I will", " go", &[]);
+        c.dismiss(1, "I will");
+        assert_eq!(c.shared.kept.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_phrase_with_a_typo_is_not_offered_again() {
+        let (c, _rx) = judging_core();
+        let texts = ["You will definitely recieve the report", "They will definitely recieve the invoice", "We are happy to help you", "I am happy to help you"];
+        c.import_history(texts.iter().map(|t| ("com.apple.mail".to_string(), t.to_string())).collect()).unwrap();
+        let s = Settings { personalize: true, ..c.settings() };
+        assert_eq!(c.phrase_for(&snap(1, "You are happy to help "), &s).as_deref(), Some("you"));
+        assert_eq!(c.phrase_for(&snap(1, "He will definitely "), &s), None);
+        assert_eq!(c.phrase_for(&snap(1, "They will definitely rec"), &s), None);
+    }
+
+    #[test]
+    fn habitual_next_words_stand_down_in_hinglish() {
+        let s = Settings::default();
+        assert_eq!(gen_options(&s, false, "Quick update on ").follow_strength, s.follow_strength);
+        assert_eq!(gen_options(&s, false, "Kal office nahi aaunga, ").follow_strength, 0.0);
+    }
+
+    #[test]
+    fn own_typos_are_told_from_own_words() {
+        let (c, _rx) = judging_core();
+        assert!(is_own_typo(&c.shared, "recieve"));
+        assert!(!is_own_typo(&c.shared, "report") && !is_own_typo(&c.shared, "Recieve") && !is_own_typo(&c.shared, "nahi"));
     }
 
     #[test]
