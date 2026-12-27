@@ -1291,3 +1291,22 @@ lost on most documents both times, so it is left out rather than tuned further.
 
 **Not known.** The histories measured hold 9 to 11 short documents; a real one is larger, so
 its habits are better founded, in Hinglish too. The gain on stock phrases is the best case.
+
+## D63. No automatic Hinglish hint in the prompt (2026-12-27)
+
+**Decision.** Foretype doesn't tell the model by itself that a field is Hinglish. A line in the
+writer's notes that switched on once enough of the field's last 40 words were listed Hindi words
+was built, measured and removed.
+
+**Why.** One earlier run had saved 2 points with the line always there. Switched on by the text
+itself after two Hindi words, it saved 1.2 points on that corpus (28.6% → 29.8%) and nothing
+measurable on ten new documents (26.2% → 26.3%, 3 better and 5 worse), with more wrong ghosts on
+both. It also changes the prompt's header while the user types, and the nine keystrokes after
+the switch took longer (302 against 154 ms at p50, not all of it surely the hint's). The rule set beforehand asked for a gain on
+both corpora and no noticeable delay.
+
+**Alternatives.** Waiting for three Hindi words was no better. Someone who writes mostly Hinglish
+can say so in their own writer's notes, which are in the header from the start and so cost no
+switch; whether that helps on the new documents is unmeasured.
+
+**Not known.** Measured on Gemma 4 E2B only, on a Mac short of memory (`docs/MEASUREMENTS.md`).

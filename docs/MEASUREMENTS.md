@@ -1774,7 +1774,8 @@ Hinglish slips 45.9% → 39.4% right fixes mid-word and 81.2% → 79.2% after th
 
 With "Hinglish: Hindi in Roman letters mixed with English, as in kya, nahi, hai, toh." added to
 the default instructions, the Hinglish corpus saves 30.6% against 28.6% with the defaults
-alone. One run on the only Hinglish corpus.
+alone. One run on the only Hinglish corpus. Built and measured properly next: see "A Hinglish
+hint that switches itself on" below.
 
 - Limits: small corpora by one author and one model; the thresholds were chosen on the `dev`
   half, and the two false-fix rules on `dev` and the correctly typed corpora themselves. The
@@ -1790,4 +1791,59 @@ for k in common- en- hng-; do
 done
 $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus-hinglish.jsonl --beam 3 --deadline 5000 --speller build/spell-map -v   # lists every fix
 $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus-repeat.jsonl --personal-loo --on-only --beam 3 --deadline 5000 --speller build/spell-map --follow 0
+```
+
+## A Hinglish hint that switches itself on (2026-12-27, not shipped)
+
+D63. The line "Hinglish: Hindi in Roman letters mixed with English, as in kya, nahi, hai, toh."
+joined the writer's notes once 2 (or 3) of the field's last 40 words were listed Hindi words. The
+code was removed after these runs, so they can't be repeated from the repository. Gemma 4 E2B Q4_K_M, `--beam 3`, the default instructions, the macOS spell checker.
+The rule set beforehand: ship only if it saves more typing on both corpora and adds no delay a
+user would notice. It failed both.
+
+### Typing saved
+
+Two replays at a time with `--deadline 5000`; no failed requests.
+
+| Corpus | Hint | Saved | Documents up / down / same | Shown | Wrong per 100 keys |
+|---|---|---:|---:|---:|---:|
+| `corpus-hinglish` (12) | off | 28.6% | | 75.5% | 56.6 |
+| | after 2 words | 29.8% | 9 / 3 / 0 | 77.0% | 57.3 |
+| | after 3 words | 29.5% | 8 / 3 / 1 | 77.0% | 57.5 |
+| `corpus-hinglish-2` (10, new) | off | 26.2% | | 70.6% | 53.5 |
+| | after 2 words | 26.3% | 3 / 5 / 2 | 73.7% | 55.9 |
+| | after 3 words | 26.3% | 2 / 6 / 2 | 73.5% | 55.8 |
+
+- Resampling the documents gives 95% ranges for the gain after 2 words of +0.1 to +2.4 points
+  on the first corpus and -1.1 to +1.6 on the second: no gain shown on text the hint had not
+  been tried on.
+- It never switches on in `corpus`, `corpus-repeat`, `corpus-hi` or `corpus-multiwindow` (97
+  documents), counted from the word list without a replay.
+
+### Delay when it switches on
+
+The 8 `hng-chat-*` documents, each after 1,200 characters of English, a key every 150 ms, at the
+app's own deadline. Milliseconds, p50 / p90. Another session's delay test shared the GPU during
+the 1st and 2nd runs, so only the 3rd and 4th ran alone.
+
+| Run order | Hint | Before Hinglish | First key in it | Next 9 | Later |
+|---|---|---:|---:|---:|---:|
+| 1st | off | 197 / 341 | 193 / 343 | 205 / 383 | 222 / 376 |
+| 2nd | on | 262 / 566 | 205 / 267 | 334 / 764 | 318 / 609 |
+| 3rd | on | 213 / 519 | 177 / 212 | 302 / 519 | 246 / 479 |
+| 4th | off | 146 / 208 | 120 / 178 | 154 / 241 | 164 / 248 |
+
+- The first key is served with the old header (D47) and pays little. The next nine take
+  longer in both pairs (302 against 154 ms at p50 in the runs that ran alone), while the new
+  header is prefilled behind them.
+- The runs with the hint were also slower before it switched on, which is unexplained, so part
+  of the difference may not be the hint's. Against its own "before", the next nine were 27% and
+  42% slower with it and 4% and 5% without.
+- Limits: one model, one Mac with its swap nearly full (so slower than usual), 8 first keys per
+  run, small corpora by one author.
+
+The runs without the hint, on the committed code:
+
+```bash
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus-hinglish-2.jsonl --beam 3 --deadline 5000 --speller build/spell-map --default-instructions
 ```
