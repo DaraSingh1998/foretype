@@ -27,7 +27,9 @@ echo "waiting for ${IDLE}s of user inactivity..."
 until [ "$(idle)" -ge "$IDLE" ]; do sleep 2; done
 echo "user idle; starting at $(date +%T)"
 
-FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS=com.apple.TextEdit "$BIN" -alternatives YES -personalize NO >"$LOG" 2>&1 &
+# Appending (>>): otherwise the app writes at its own offset, over the marks added below.
+: >"$LOG"
+FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS=com.apple.TextEdit "$BIN" -alternatives YES -personalize NO >>"$LOG" 2>&1 &
 FT=$!
 cleanup() {
   osascript -e 'tell application "TextEdit" to if (count of documents) > 0 then close document 1 saving no' >/dev/null 2>&1

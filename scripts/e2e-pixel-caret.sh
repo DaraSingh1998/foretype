@@ -54,7 +54,9 @@ until ! locked && [ "$(idle)" -ge "$IDLE" ]; do sleep 2; done
 START=$(date +%s)
 user_back() { [ "$(idle)" -lt $(( $(date +%s) - START )) ]; }
 
-FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS="$BUNDLE" "$BIN" >"$LOG" 2>&1 &
+# Appending (>>): otherwise the app writes at its own offset, over the marks added below.
+: >"$LOG"
+FORETYPE_DEBUG=1 FORETYPE_ONLY_APPS="$BUNDLE" "$BIN" >>"$LOG" 2>&1 &
 FT=$!
 for _ in $(seq 60); do grep -q "engine ready" "$LOG" && break; sleep 0.5; done
 grep -q "engine ready" "$LOG" || { echo "engine did not start"; exit 1; }
