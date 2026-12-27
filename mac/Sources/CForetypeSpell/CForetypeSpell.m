@@ -68,6 +68,18 @@ static NSError *FTSpellError(id thrown) {
     }
 }
 
+- (NSArray<NSString *> *)guessesFor:(NSString *)word error:(NSError **)error {
+    @try {
+        id<FTSpellChecking> checker = self.checker;
+        NSArray<NSString *> *guesses = [checker guessesForWordRange:NSMakeRange(0, word.length) inString:word
+                                                           language:checker.language inSpellDocumentWithTag:_tag];
+        return guesses ?: @[];
+    } @catch (id thrown) {
+        if (error) *error = FTSpellError(thrown);
+        return nil;
+    }
+}
+
 @end
 
 @implementation FTRaisingSpellChecker
@@ -116,6 +128,14 @@ static NSError *FTSpellError(id thrown) {
                   inSpellDocumentWithTag:(NSInteger)tag {
     [self reached:@"correction"];
     return _fix;
+}
+
+- (NSArray<NSString *> *)guessesForWordRange:(NSRange)range
+                                    inString:(NSString *)string
+                                    language:(NSString *)language
+                      inSpellDocumentWithTag:(NSInteger)tag {
+    [self reached:@"guesses"];
+    return _fix.length ? @[_fix] : @[];
 }
 
 @end

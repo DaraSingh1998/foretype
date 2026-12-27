@@ -71,6 +71,12 @@ final class Controller {
         _engine = engine
         self.settings = settings
         self.stats = stats
+        connectSpeller(engine)
+    }
+
+    /// The core asks the spell checker about words the model comes up with (D61).
+    private func connectSpeller(_ engine: EngineBridge) {
+        engine.setSpeller { [speller] word in speller.lookUpJSON(word) }
     }
 
     /// Swaps in a new engine (model or server changed) without restarting capture.
@@ -82,6 +88,7 @@ final class Controller {
         engineLock.unlock()
         lock.lock(); rules.removeAll(); lock.unlock()
         old.onEvent = nil
+        connectSpeller(new)
         new.configure(coreSettingsJSON())
         new.setDetails(detailsJSON)
         new.setContext(pool.currentJSON)

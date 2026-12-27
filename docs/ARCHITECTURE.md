@@ -112,12 +112,13 @@ In order; the first rule that applies decides:
    first word with the suggestion or each other go.
 9. **Typing aids** (no model): one of the user's details the text asks for, at the end of
    a line → its exact value (`details`; see *Your details* below); an `:name` emoji shortcode at a word start → the best
-   gemoji match as a replacement (`emoji`; no match → hide, `shortcode`); a misspelled word
+   gemoji match as a replacement (`emoji`; no match → hide, `shortcode`); without the built-in engine or a
+   spell checker to ask (`ft_engine_set_speller`; with both, see *Spelling* below), a misspelled word
    just finished (`spell_word`/`spell_correction` from the shell) → its correction as a
    replacement (`autocorrect`), unless it is capitalized mid-sentence, an acronym, has
-   digits, or is one of the user's own words; a partial word the shell's spell checker says
+   digits, or is a word the user has written at least 3 times; a partial word the shell's spell checker says
    can't become a word (`spell_fragment: "typo"`) → hide (`typo`), unless capitalized, with
-   digits, shorter than 3 letters or a prefix of the user's own words.
+   digits, shorter than 3 letters or a prefix of one of those words.
    Then, unless forced, a URL or email address at the caret (`privacy::typing_address`)
    → hide (`address`); after the details fill, so the user's own address is still filled.
 10. **Cache**: an exact `(field_key, text_before)` hit, from earlier suggestions or a
@@ -532,11 +533,46 @@ The file is compiled into the core (`include_str!`).
   or empty file, or one with only a torn partial frame, opens normally.
 - **Profile**: words of 4+ characters with no digits, minus a list of very common English
   words; counted case-insensitively, most recent spelling kept. The bias uses words seen at
-  least twice (top 3,000), weighted `ln(1+count)/ln(1+max)`.
+  least twice (top 3,000), weighted `ln(1+count)/ln(1+max)`, less the user's own typos: a
+  word the spell checker doesn't know, one small slip from one it does and not written more
+  often than that one (D61). They are looked up while the engine is idle, 16 at a time.
+- **Habit words**: a word counts as the user's own to the spelling rules from its third use.
+- **Next words** (D62): which word the user writes after which, from the same history. One
+  written at least twice and at least a third of the time after a word is boosted there, by
+  `follow_strength` times the strength below. Off in Hinglish fields.
 - **Examples**: up to 2 records from the same app, at least 30 characters, ranked by shared
   words with the current text, then recency, truncated to 280 characters at a word
   boundary; chosen on the field's first prompt.
 - **Strength**: gentle 1.0, balanced 2.0, strong 4.0 logits at full weight.
+
+### Spelling (`spelling.rs`, `check_spelling` in `lib.rs`)
+
+With the built-in engine and a spell checker (`ft_engine_set_speller`) the worker judges
+spelling (D61):
+
+1. **A word just finished** (one or two spaces after it) is judged before the completion, or
+   after it when judging first would mean prefilling a new header. **A word being typed** is
+   judged after the completion, as the whole word the suggestion makes of it.
+2. Left alone: capitals inside a sentence, acronyms, digits, listed Hindi, a word already
+   typed in the field, one whose fix was dismissed with Esc (`kept`), and a caret inside a word.
+3. The checker is asked. A word it knows ends the matter.
+4. Otherwise the words that could be meant are gathered: the checker's guesses, words
+   suggested while this one was being typed, near words of the user's (3 uses or more) and, in
+   Hinglish, of the Hindi list. `Engine::score_words` gives each one's log-probability after
+   the prompt, in one batch on the live KV cache; `spelling::slip_score` takes off for the slips needed
+   (swapped, doubled, missing and neighbouring keys cost least), a habit adds a little, and a
+   slip in the last letter typed costs 6 more, since the next letter may explain it.
+   While a word is being typed, only words that start with it count when it is a known word
+   already, or, in a Hinglish field, while a known word can still start like it
+   (`spell_fragment` is not `typo`).
+5. The best one wins if it beats the word as typed by `fix_margin` (`fix_margin_hinglish` in a
+   Hinglish field): a replacement (`autocorrect`), or, when it starts with what is typed, the
+   suggestion with its word spelled right.
+6. If none does, a suggestion that finishes the word being typed as an unknown one shows only
+   when the model's confidence is at least `spell_min_confidence`, when the word is a habit or
+   in a Hinglish field; otherwise hide (`typo`).
+
+The history's phrases (`phrase`) are held back when they contain a word the checker doesn't know.
 
 ### HTTP and shell backends (`backend.rs`)
 
@@ -585,6 +621,7 @@ All strings are UTF-8 JSON. Strings returned by the core must be freed with
 | `ft_engine_set_details(engine, details_json)` | The user's own details (below); returns false if the JSON doesn't parse |
 | `ft_engine_set_context(engine, context_json)` | Other apps' text (below), sent only when the pool changes; `{"passages": []}` clears it; ignored with a server backend; false if the JSON doesn't parse |
 | `ft_engine_context_report(engine)` | Read only: what the core holds of other apps' text and what the last prompt took from it (below), for "What Foretype sees" |
+| `ft_engine_set_speller(engine, callback, ctx)` | The spell checker (D61): one word in, malloc'd `{"known": bool, "guesses": ["…"]}` out (likeliest first), or NULL when it can't say. Called on the engine thread and on `submit`'s |
 | `ft_engine_set_completer(engine, callback, ctx)` | Completer for the `shell` backend (request JSON in, malloc'd text out) |
 | `ft_engine_compat_rule(engine, bundle_id)` | Rule JSON for an app |
 | `ft_engine_history_stats` / `ft_engine_clear_history` / `ft_engine_import_history` / `ft_engine_open_history` | Personalization; stats are `{"records","words","locked"}` (`locked`: the key opens none of the file, kept read-only) |
@@ -604,6 +641,8 @@ text}, `disabled_apps`, `enabled_apps`,
 `only_apps`, `deadline_ms` (300), `max_body_chars` (1600), `unload_after_s` (300),
 `debounce_ms` (0), `prefetch` (true), `personalize` (false), `personalize_strength` (1),
 `personal_examples` (true), `emoji` (true), `autocorrect` (true), `typo_gate` (true),
+`fix_margin` (-1.0), `fix_margin_hinglish` (2.5) and `spell_min_confidence` (0.5: spelling judged
+by the model, D61), `follow_strength` (1.0: habitual next words, D62),
 `mid_line` (false), `beam_width` (1), `alternatives` (false), `other_apps_tokens` (512),
 `min_confidence` (0.15) and `min_confidence_mid_word` (0.08: the confidence gate's bars for
 greedy results, D51), `beam_min_confidence` (0.05) and `beam_min_confidence_mid_word` (0.10:
@@ -717,7 +756,8 @@ never logs the text. The shell must ignore events whose `revision` is not its la
 - **`Speller.swift`**: on the AX thread, asks `NSSpellChecker` (language left to the
   checker, so it follows the user's languages and learned words) whether the partial word
   is a word, can still become one (`completions`), or is a typo, and for a word just
-  finished with a space whether it is misspelled and its correction. Verdicts are cached;
+  finished with a space whether it is misspelled and its correction. `lookUp` answers the
+  core's own questions about a word (known, or up to six guesses) on the engine thread. Verdicts are cached;
   secure fields are never checked. The core applies the policy. Every checker call is made
   by `FTSpellGuard` (`Sources/CForetypeSpell`, Objective-C), inside `@try`, because the
   checker can raise; a failure means no verdict for that snapshot and no asking for 30 s,

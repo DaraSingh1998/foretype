@@ -24,6 +24,10 @@ NS_ASSUME_NONNULL_BEGIN
                                      inString:(NSString *)string
                                      language:(nullable NSString *)language
                        inSpellDocumentWithTag:(NSInteger)tag;
+- (nullable NSArray<NSString *> *)guessesForWordRange:(NSRange)range
+                                             inString:(NSString *)string
+                                             language:(nullable NSString *)language
+                               inSpellDocumentWithTag:(NSInteger)tag;
 @end
 
 /// The checker's calls with exceptions turned into errors (`throws` in Swift), in its current
@@ -38,16 +42,19 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable NSArray<NSString *> *)completionsOf:(NSString *)fragment error:(NSError **)error;
 /// Empty when there is none.
 - (nullable NSString *)correctionOf:(NSString *)word error:(NSError **)error;
+/// Words that could have been meant, likeliest first. Empty when there are none.
+- (nullable NSArray<NSString *> *)guessesFor:(NSString *)word error:(NSError **)error;
 @end
 
 /// A checker that raises from the calls named in `raising` ("language", "check",
-/// "completions", "correction"), as the spell server does, for `--speller-selftest`. It lives
+/// "completions", "correction", "guesses"), as the spell server does, for `--speller-selftest`. It lives
 /// here because a Swift method that raises would itself unwind through a Swift frame.
 @interface FTRaisingSpellChecker : NSObject <FTSpellChecking>
 @property (nonatomic, copy) NSSet<NSString *> *raising;
 /// Calls that reached the checker.
 @property (nonatomic) NSInteger calls;
-/// The answers when not raising: every word misspelled, with no completions, corrected to this.
+/// The answers when not raising: every word misspelled, with no completions, corrected to this
+/// (its only guess).
 @property (nonatomic) BOOL misspells;
 @property (nonatomic, copy) NSString *fix;
 @end

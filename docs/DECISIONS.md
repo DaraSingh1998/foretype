@@ -230,6 +230,8 @@ the policy in the core keeps it portable (another shell can plug in Hunspell).
 **Cost.** The replay tool can't call the checker, so `tools/spell-map` precomputes verdicts
 for a corpus. On the clean corpus: 4 false blocks, no change in keystrokes saved. Romanized
 Hindi, which no system dictionary knows, is handled by the core's own word list (D41).
+**Amended by D61:** with the built-in engine the checker says which words are unknown and what
+they could be, and the model decides.
 
 ## D26. Replacement suggestions for emoji and autocorrect (2026-10-20)
 
@@ -546,6 +548,8 @@ are also English (main, me, par, the, hum, sun, mat) are left off the list so th
 doesn't read as Hinglish; until a field has two listed words, unlisted spellings are still
 judged by the checker. A typo the user kept once in a field isn't offered a fix again there.
 The list is maintained by hand.
+**Amended by D61:** the list holds about 3,900 words (`core/data/hinglish.txt`), and Hinglish
+fields get fixes, at a higher bar, instead of none.
 
 ## D42. Context from other apps: opt-in, kept 10 minutes in memory, never for a server (user decisions, 2026-10-23)
 
@@ -1229,3 +1233,61 @@ suggestions in Hindi needs another signal.
 **Not known.** Other Indic scripts (Bengali, Tamil and so on) may behave the same, but nothing
 has been measured, so they stay gated. D51's gate on battery is unmeasured on Hindi with this
 question in mind.
+
+## D61. Spelling is judged by the model, from the spell checker's guesses (2026-12-27)
+
+**Decision.** With the built-in engine, the worker judges the spelling of a word just finished
+and of the word a suggestion would finish. The shell's spell checker, asked live
+(`ft_engine_set_speller`), says whether the word is known and what could have been meant. The
+model scores those words, near words of the user's and, in Hinglish, of the Hindi list, in
+their context (`Engine::score_words`); the slips each would take are weighed in
+(`spelling.rs`). The best is offered if it beats the word as typed by a margin: -1 in general,
++2.5 in a Hinglish field. Fixes now show while the word is being typed too. A suggestion that
+would finish a word as an unknown one, with no fix, shows only when the model is at least 50%
+sure of it.
+
+**Why.** Three faults, all seen in use:
+- *Misspellings were continued.* D25's gate looked only at the letters typed ("can this still
+  become a word?"), not at the word the model made of them.
+- *The checker's first guess is often wrong*: "adress" → "dress", "wich" → "with", "nhai" →
+  "Thai". The right word is usually among its other guesses, and the sentence tells which.
+- *One typo switched the help off.* A word written once counted as the user's own, so it was
+  neither gated nor fixed, and written twice it was even suggested. It now takes three uses to
+  count, and the user's typos are kept out of the vocabulary the model is steered to and out of
+  the phrases offered from the history (D54).
+
+Hinglish fields, where D41 turned spelling off, get fixes at a higher bar, with a word list
+grown from about 470 to about 3,900 words.
+
+**Two rules came from false fixes on correct text.** A word already complete as typed
+("second", "yaar") can be continued but is not replaced mid-word: only the model's odd ending
+made it unknown. And in a Hinglish field a fix waits until no known word starts like what is
+typed, since a half-typed English word ("kitc") is close to many Hindi ones. Together they cut
+the false fixes on the Hinglish corpus from 22 to 1, for about 4 points fewer fixes mid-word.
+
+**Cost.** A known word costs one cached checker call. An unknown one costs one more decode
+before the fix shows (`docs/MEASUREMENTS.md`). Server backends and Apple's model can't score
+words, so they keep D25's rules.
+
+**Not known.** Measured on Gemma 4 E2B only. The author of the Hindi list had seen the Hinglish
+corpus, so its results may be a little optimistic. Tried in one real app, TextEdit
+(`scripts/e2e-spelling.sh`, 2026-12-27, every step passed).
+
+## D62. The word the user habitually writes next steers the model, except in Hinglish (2026-12-27)
+
+**Decision.** The profile counts which word follows which in the writing history. After a word,
+one that followed it at least twice and at least a third of the time gets a boost the size of
+the vocabulary's (`follow_strength` 1), weighted by its share. In a Hinglish field (D41's rule)
+the boost is off.
+
+**Why.** The vocabulary bias knows which words the user writes, not where. The phrase lookup
+(D54) needs three words in common; two-word habits ("quick update", "keep you") fell between.
+
+**What was measured** (leave-one-out, Gemma 4 E2B, off → on): messages that reuse stock phrases
+48.9% → 50.3% keystrokes saved, ordinary English 45.2% both, Hinglish 31.7% → 31.0%. The first
+version, without the one-third rule, cost Hinglish more (30.8%) and gave the others about the
+same (50.2% and 45.7%); twice the strength added 0.3 on stock phrases, within noise. Hinglish
+lost on most documents both times, so it is left out rather than tuned further.
+
+**Not known.** The histories measured hold 9 to 11 short documents; a real one is larger, so
+its habits are better founded, in Hinglish too. The gain on stock phrases is the best case.

@@ -265,17 +265,28 @@ as Japanese, is cut anywhere).
 
 - **Emoji**: type a colon and a name (`:tada`, `:+1`) and Tab replaces it with the emoji
   (1,913 GitHub/Slack-style shortcodes).
-- **Autocorrect**: after a misspelled word and a space, the ghost shows `→ receive`; Tab
-  replaces the word. It uses the macOS spell checker in your languages and leaves names,
-  acronyms, words you have written before (in your history, or earlier in the same field)
-  and romanized Hindi alone.
-- **Typo gate**: no suggestion while the word you are typing can't become a real word. The
-  same words pass as for autocorrect.
+- **Autocorrect**: when a word is misspelled, the ghost shows `→ receive`, while you are still
+  typing it or after the space; Tab replaces the word. The macOS spell checker (in your
+  languages) says which words it doesn't know and what they could be; the model then picks
+  the one that fits what you are writing, so "wich" becomes "which" and not "with", and a word
+  that fits better as you typed it is left alone. A word that is already complete is only
+  questioned after its space. Names, acronyms, words you have used at
+  least three times or earlier in the same field, and romanized Hindi are not touched. Esc on
+  a fix keeps your word, and it isn't questioned again until Foretype restarts.
+- **Typo gate**: suggestions that would finish a word as a misspelling are held back. If you
+  have typed "recie", Foretype offers the word you meant, or nothing, unless the model is sure
+  of a name or term the spell checker doesn't know. In Hinglish they still show, since many
+  right words are unknown to the checker.
+- With a server or Apple's on-device model instead of the built-in engine, the two work more
+  simply: the checker's first correction after the space, and no suggestion while the word
+  can't become a real one.
 - **Hindi and Hinglish**: the spell checker knows no romanized Hindi (it offered "hain" →
-  "hair" and blocked "jaldi"), so about 470 common Hinglish words and their usual spellings
-  (kya, nahi/nahin/nhi, acha/accha, yaar) are never corrected or blocked, and once two of
-  the last 40 words in a field are on that list, autocorrect and the typo gate stand down
-  for every word there. English typos inside a Hinglish message are then left alone too.
+  "hair" and blocked "jaldi"), so about 3,900 common Hinglish words and their usual spellings
+  (kya, nahi/nahin/nhi, acha/accha, yaar) are never corrected or blocked. Once two of the last
+  40 words in a field are on that list, the field counts as Hinglish: slips in Hindi words are
+  offered a fix from the list ("nhai" → "nahi"), slips in English ones from the spell checker,
+  and either only when the model finds the fix much likelier than what you typed, since people
+  spell Hinglish in many ways.
   Devanagari passes the spell checker as it is. A danda (। or ॥) ends a sentence for
   **Stop at end of sentence**, and words with a virama or nukta (क्या, दफ़्तर) stay whole.
   The period of an abbreviation ("Mr.", "Dr.", "e.g.", "U.S."), an initial ("J.") or a list

@@ -7,6 +7,10 @@
 //   swiftc -O -Imac/Sources/CForetypeSpell/include tools/spell-map/main.swift \
 //     mac/Sources/Foretype/Speller.swift build/spell-guard.o -o build/spell-map
 //   build/spell-map eval/corpus.jsonl > build/spell-map.json
+//
+// `build/spell-map --serve` answers one word or text per line instead, for
+// ft-replay --speller build/spell-map: then the core can also ask about the words the model
+// comes up with, as in the app.
 import AppKit
 
 /// The fields of the app's FieldSnapshot that Speller reads and writes.
@@ -18,6 +22,26 @@ struct FieldSnapshot {
 }
 
 let args = CommandLine.arguments
+if args.count == 2, args[1] == "--serve" {
+    // ft-replay --speller: one request per line, answered as the app would on the spot.
+    // "= TEXT" (JSON string): the snapshot's spell fields for that text before the caret;
+    // "? WORD": `Speller.lookUp`.
+    let speller = Speller()
+    setvbuf(stdout, nil, _IOLBF, 0)
+    while let line = readLine() {
+        let arg = String(line.dropFirst(2))
+        if line.hasPrefix("? ") {
+            print(speller.lookUpJSON(arg) ?? "null")
+        } else {
+            let text = (try? JSONSerialization.jsonObject(with: Data(arg.utf8), options: .fragmentsAllowed)) as? String ?? ""
+            var s = FieldSnapshot(textBefore: text)
+            speller.annotate(&s)
+            let out = [s.spellFragment, s.spellWord, s.spellCorrection]
+            print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .utf8)!)
+        }
+    }
+    exit(0)
+}
 guard args.count == 2, let corpus = try? String(contentsOfFile: args[1], encoding: .utf8) else {
     FileHandle.standardError.write("usage: spell-map CORPUS.jsonl\n".data(using: .utf8)!)
     exit(2)

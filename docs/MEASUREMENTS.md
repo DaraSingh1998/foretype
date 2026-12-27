@@ -1721,3 +1721,73 @@ for c in corpus-hinglish corpus-hi; do
   $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/$c.jsonl --beam 3   # Hindi's 35.1% row: commit 75c4694
 done
 ```
+
+## Spelling judged by the model, and habitual next words (2026-12-27)
+
+Gemma 4 E2B Q4_K_M, `--beam 3`, mains power, one run each, the macOS spell checker (en_IN)
+asked live (`--speller`). "Old" is the same build with `--snapshot-spelling` (D25 and D41).
+Replays ran two at a time with `--deadline 5000`, so their latencies are not the app's.
+
+### Typing mistakes (`eval/corpus-typos.jsonl`, the held-out `test` half)
+
+"Continued": keystrokes after the slip, inside the word, at which the suggestion finished it as
+a misspelling. "Before its end": words whose right fix showed before the last letter.
+
+| | Words | | Continued | Fix mid-word, right / wrong | Right before its end | Fix after the space, right / wrong |
+|---|---:|---|---:|---:|---:|---:|
+| Common misspellings | 20 | old | 14.1% | 0 / 0% | 0% | 95.0 / 5.0% |
+| | | new | 4.2% | 73.2 / 7.0% | 95.0% | 100 / 0% |
+| English slips | 69 | old | 12.4% | 0 / 0% | 0% | 91.3 / 4.3% |
+| | | new | 6.5% | 67.0 / 10.3% | 81.2% | 94.2 / 0% |
+| Hinglish slips | 48 | old | 43.3% | 0 / 0% | 0% | 2.1 / 0% |
+| | | new | 19.2% | 53.3 / 8.3% | 68.8% | 81.2 / 8.3% |
+
+Alone on the machine at the app's deadline of 300 ms, the fix after the space takes p50 57 ms,
+p90 86 ms (common) and p50 70, p90 110 ms (Hinglish). The old one was instant, since it asked
+no model.
+
+### Correctly typed text
+
+Every fix here is a false one.
+
+| Corpus | | Saved | Wrong per 100 keys | Fixes offered | Held back as typos |
+|---|---|---:|---:|---:|---:|
+| English `sw-*` (5,489 characters) | old | 44.4% | 61.0 | 0 | 0 |
+| | new | 44.4% | 60.9 | 1 | 2 |
+| Hinglish (3,632 characters) | old | 29.0% | 56.5 | 0 | 0 |
+| | new | 29.3% | 56.2 | 1 | 12 |
+
+The first version offered 3 false fixes in English and 22 in Hinglish ("yaar" → "year",
+"second" → "decondition"). Two rules removed most of them (D61). On the `dev` half they cost
+Hinglish slips 45.9% → 39.4% right fixes mid-word and 81.2% → 79.2% after the space.
+
+### Habitual next words (`--personal-loo`, leave-one-out)
+
+| `--follow` | Stock phrases (`corpus-repeat`) | English `sw-*` | Hinglish |
+|---|---:|---:|---:|
+| 0 | 48.9% | 45.2% | 31.7% |
+| 1, any next word written twice | 50.2% | 45.7% | 30.8% |
+| 1, and at least a third of the time | 50.3% | 45.2% | 31.0% |
+| 1, and off in Hinglish fields (shipped) | 50.3% | as the row above | 31.7% |
+
+### A Hinglish note in the prompt (not shipped)
+
+With "Hinglish: Hindi in Roman letters mixed with English, as in kya, nahi, hai, toh." added to
+the default instructions, the Hinglish corpus saves 30.6% against 28.6% with the defaults
+alone. One run on the only Hinglish corpus.
+
+- Limits: small corpora by one author and one model; the thresholds were chosen on the `dev`
+  half, and the two false-fix rules on `dev` and the correctly typed corpora themselves. The
+  test half had been run once before those two rules were added. The typos are single slips made
+  by a script, except the common misspellings. The Hindi word list's author had seen the
+  Hinglish corpus.
+- Three replays at once on an 18 GB Mac short of memory failed most of their requests (`"error"`
+  in `sources`); those runs were thrown away. Two at a time worked.
+
+```bash
+for k in common- en- hng-; do
+  $R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus-typos.jsonl --typos --half test --only $k --beam 3 --deadline 5000 --speller build/spell-map   # old: --snapshot-spelling
+done
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus-hinglish.jsonl --beam 3 --deadline 5000 --speller build/spell-map -v   # lists every fix
+$R "$M/gemma-4-E2B.Q4_K_M.gguf" --corpus eval/corpus-repeat.jsonl --personal-loo --on-only --beam 3 --deadline 5000 --speller build/spell-map --follow 0
+```

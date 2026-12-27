@@ -69,7 +69,7 @@ itself.
   card number get no suggestions.
 - **Fills in your details.** Add them once in Settings ▸ About You (or from your Contacts
   card); then "My email is" or a sign-off suggests your own email or name.
-- **Small helpers.** `:tada` becomes 🎉, misspelled words get a one-key fix (Hinglish is left alone), and custom
+- **Small helpers.** `:tada` becomes 🎉, misspelled words get a one-key fix that fits the sentence, in English and Hinglish, and custom
   instructions set the tone (for every app, just one app or just one website).
 - **Other words to pick from (experimental).** Turn on Show Alternatives and, when you
   pause, a small numbered card under the caret lists other words Foretype considered;

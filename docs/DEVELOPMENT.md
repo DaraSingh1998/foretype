@@ -63,6 +63,7 @@ scripts/sparkle-local-test.sh                                   # waiting update
 | Translations (every key, same placeholders) | `python3 scripts/check-localization.py` | nothing |
 | About You fills in TextEdit (email, phone from its typed start, name after Regards, no match, nothing in the log) | `FORETYPE_MODEL=... scripts/e2e-about-you.sh` | Accessibility, user idle (fictional details from `FORETYPE_ABOUT_YOU`; the stored ones are untouched) |
 | Typing aids in TextEdit (emoji, autocorrect, typo gate, mid-line) | `FORETYPE_MODEL=... scripts/e2e-typing-aids.sh` | Accessibility, user idle |
+| Spelling fixes in TextEdit (D61: mid-word, after the space, Hinglish, Esc; none on correct text) | `FORETYPE_MODEL=... scripts/e2e-spelling.sh` | Accessibility, user idle; the installed Foretype and TextEdit quit |
 | Emoji/autocorrect Tab replacement in a web field | `FORETYPE_MODEL=... [MARKERS=1] scripts/e2e-browser-aids.sh` | Accessibility, user idle (throwaway Chrome profile) |
 | Download resumes after a relaunch | `FORETYPE_MODEL_BASE_URL=http://127.0.0.1:PORT FORETYPE_MODELS_DIR=/tmp/x mac/.build/release/Foretype --resume-selftest qwen3-0.6b-base-q8` | a local server with Range support, slow enough to pause mid-way |
 | Pixel caret vs AX caret | `scripts/caret-measure.sh [APP BUNDLE_ID FIXTURE]` | Accessibility and Screen Recording (the terminal's), user idle |
@@ -126,7 +127,11 @@ $R "$M" --corpus eval/corpus.jsonl --instructions notes.json            # other 
 clang -c -fobjc-arc -fobjc-arc-exceptions -Imac/Sources/CForetypeSpell/include mac/Sources/CForetypeSpell/CForetypeSpell.m -o build/spell-guard.o
 swiftc -O -Imac/Sources/CForetypeSpell/include tools/spell-map/main.swift mac/Sources/Foretype/Speller.swift build/spell-guard.o -o build/spell-map
 build/spell-map eval/corpus.jsonl > build/spell-map.json                # the app's spell verdicts
-$R "$M" --corpus eval/corpus.jsonl --spell build/spell-map.json         # typo gate + autocorrect
+$R "$M" --corpus eval/corpus.jsonl --spell build/spell-map.json         # typo gate + autocorrect, the checker's verdicts alone (server backends)
+$R "$M" --corpus eval/corpus.jsonl --beam 3 --speller build/spell-map   # spelling judged by the model (D61), the checker asked live as in the app; add --snapshot-spelling for the old rules
+$R "$M" --corpus eval/corpus-typos.jsonl --typos --half dev --beam 3 --speller build/spell-map   # typing mistakes: continued, fixed, wrongly fixed ([--only en-|hng-|common-], -v lists them)
+python3 tools/make-typos.py > eval/corpus-typos.jsonl                   # rebuilds that corpus
+$R "$M" --corpus eval/corpus-repeat.jsonl --personal-loo --on-only --follow 0   # without habitual next words (D62; 1 is the default)
 $R "$M" --corpus eval/corpus-multiwindow.jsonl --context-mode both      # other app's text + focused window (none|focused|other|both; other-screen|both-screen = Phase A's stand-in)
 $R "$M" --corpus eval/corpus-multiwindow.jsonl --context-mode both --distractors 3 [--other-recent] [--other-tokens N]
 $R "$M" --corpus eval/corpus-multiwindow.jsonl --ctx-bench --n-ctx 8192 # long-context latency and memory, one n_ctx per process
@@ -142,7 +147,9 @@ Other flags: `--words N` (suggestion length), `--no-prefetch`, `--no-examples`, 
 (default f16; the app uses q8_0 while other apps' text is on), `--fa on|off` (default: llama.cpp decides, on with Metal), `--slots N`
 (default 2), `--kv-cells N` (default `n_ctx` per slot; the app shares one context's cells under 16 GB),
 `--saved-mb N` (default 0),
-`--remote-model NAME` (OpenAI-compatible). `FORETYPE_DEBUG=1` prints per-request prefill
+`--remote-model NAME` (OpenAI-compatible), `--deadline MS` (default 300 as in the app; raise it
+when several replays share the GPU, or results depend on the load), `--margin A[,B]` and
+`--spell-min P` (`fix_margin`, `fix_margin_hinglish`, `spell_min_confidence`). `FORETYPE_DEBUG=1` prints per-request prefill
 and generation timings.
 
 Without `--default-instructions` or `--instructions` the replay has no custom instructions,

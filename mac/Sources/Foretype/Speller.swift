@@ -2,8 +2,9 @@ import AppKit
 import CForetypeSpell
 
 /// Asks the system spell checker about what is being typed, for the core's typo gate and
-/// autocorrect. Runs on the AX thread (NSSpellChecker answers off the main thread in well
-/// under a millisecond once warm). It checks in the checker's current language (the one
+/// autocorrect. `annotate` runs on the AX thread, `lookUp` (the core asking about a word its
+/// model came up with) on the core's engine thread; NSSpellChecker answers off the main thread
+/// in well under a millisecond once warm, guesses in about 10. It checks in the checker's current language (the one
 /// chosen in System Settings, or its automatic pick), so British spellings pass for en_GB
 /// and en_IN, and it knows the words the user taught it with Learn Spelling. Passing no
 /// language instead accepts a word valid in *any* of the user's languages: with many of them
@@ -19,6 +20,9 @@ final class Speller {
     /// Verdicts by fragment and corrections by word, so a pause re-read costs nothing.
     private var fragments: [String: String] = [:]
     private var corrections: [String: String] = [:]
+    /// `lookUp`'s answers, by word, and the lock over all three caches (two threads ask).
+    private var looked: [String: Lookup] = [:]
+    private let cacheLock = NSLock()
     /// No asking before `retryAt`. The pause doubles while the checker keeps failing.
     static let firstPause: TimeInterval = 30
     static let longestPause: TimeInterval = 600
@@ -106,8 +110,49 @@ final class Speller {
         }
     }
 
+    /// What the core asks about one word (`ft_engine_set_speller`): whether the checker knows
+    /// it, and otherwise what could have been meant, likeliest first.
+    struct Lookup {
+        var known: Bool
+        var guesses: [String]
+    }
+
+    /// Most guesses handed to the core, which weighs them in context.
+    static let maxGuesses = 6
+
+    func lookUp(_ word: String) -> Lookup? {
+        if let known = cached({ looked[word] }) { return known }
+        guard let wrong = misspelled(word) else { return nil }
+        var answer = Lookup(known: !wrong, guesses: [])
+        if wrong {
+            guard let fix = ask({ try spell.correction(of: word) }), let more = ask({ try spell.guesses(for: word) }) else { return nil }
+            for g in [fix] + more where !g.isEmpty && !answer.guesses.contains(g) && answer.guesses.count < Speller.maxGuesses {
+                answer.guesses.append(g)
+            }
+        }
+        cached {
+            if looked.count > 2000 { looked.removeAll() }
+            looked[word] = answer
+        }
+        return answer
+    }
+
+    /// `lookUp` as the core's JSON, nil when the checker wasn't asked or failed.
+    func lookUpJSON(_ word: String) -> String? {
+        guard let a = lookUp(word),
+              let data = try? JSONSerialization.data(withJSONObject: ["known": a.known, "guesses": a.guesses] as [String: Any]) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    @discardableResult
+    private func cached<T>(_ body: () -> T) -> T {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return body()
+    }
+
     private func verdict(_ fragment: String) -> String? {
-        if let v = fragments[fragment] { return v }
+        if let v = cached({ fragments[fragment] }) { return v }
         guard let wrong = misspelled(fragment) else { return nil }
         let v: String
         if !wrong {
@@ -116,21 +161,25 @@ final class Speller {
             guard let more = ask({ try spell.completions(of: fragment) }) else { return nil }
             v = more.isEmpty && !Speller.wordListHasPrefix(fragment) ? "typo" : "prefix"
         }
-        if fragments.count > 2000 { fragments.removeAll() }
-        fragments[fragment] = v
+        cached {
+            if fragments.count > 2000 { fragments.removeAll() }
+            fragments[fragment] = v
+        }
         return v
     }
 
     private func correction(_ word: String) -> String? {
-        if let c = corrections[word] { return c.isEmpty ? nil : c }
+        if let c = cached({ corrections[word] }) { return c.isEmpty ? nil : c }
         guard let wrong = misspelled(word) else { return nil }
         var fix = ""
         if wrong {
             guard let answer = ask({ try spell.correction(of: word) }) else { return nil }
             fix = answer
         }
-        if corrections.count > 2000 { corrections.removeAll() }
-        corrections[word] = fix
+        cached {
+            if corrections.count > 2000 { corrections.removeAll() }
+            corrections[word] = fix
+        }
         return fix.isEmpty ? nil : fix
     }
 }

@@ -35,6 +35,22 @@ English (only the app name reaches the prompt):
 Characters are Unicode scalars, so a Devanagari consonant, a vowel sign and a virama each
 count as one keystroke, as they do on the InScript keyboard.
 
+## Typing mistakes
+
+`corpus-typos.jsonl` (made by `tools/make-typos.py` on 2026-12-27 with a fixed seed): 280
+mistakes, one per line, each a word typed wrong (`typed`) after the text it belongs to
+(`before`), with the word meant (`intended`):
+
+- `en-*` and `hng-*`: words of `corpus.jsonl` and `corpus-hinglish.jsonl` with one slip of
+  the fingers each. Slips that make another real word are left out.
+- `common-*`: common English misspellings in sentences written for this evaluation.
+
+The last part of the `id` is `dev` or `test`. Thresholds were chosen on `dev`; `test` is for
+checking them, so don't tune on it.
+
+    build/spell-map --serve   # what --speller runs; see docs/DEVELOPMENT.md to build it
+    core/target/release/ft-replay MODEL.gguf --corpus eval/corpus-typos.jsonl --typos --half test --beam 3 --speller build/spell-map
+
 ## Context from other apps
 
 `corpus-multiwindow.jsonl` (written for this evaluation on 2026-10-23, self-written, may be

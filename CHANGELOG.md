@@ -5,6 +5,19 @@ the release notes are taken from it.
 
 ## Unreleased
 
+### Better autocorrect, and no more finished misspellings (2026-12-27)
+- When you mistype a word, Foretype now offers the word you meant instead of finishing the
+  mistake: "recie" gives "receive", often before you reach the end of the word. It picks the
+  word that fits the sentence, so "wich" becomes "which", not "with".
+- Autocorrect works in Hinglish too ("nhai" → "nahi"). Foretype knows about 3,900 common
+  Hinglish words, up from 470, and leaves them as you spell them.
+- A word you mistyped once no longer counts as yours. It takes three uses, and your own typos
+  are kept out of what Foretype learns and offers back.
+- Esc on a fix keeps your word, and Foretype stops asking about it until it restarts.
+- Foretype learns which word you usually write after another and prefers it (not in Hinglish,
+  where this didn't help).
+- These need the built-in engine. With a server or Apple's model, autocorrect works as before.
+
 ### Fewer wrong suggestions at full speed (2026-12-25)
 - On mains power Foretype now holds back a suggestion when its first word is unlikely, as it
   already did on battery, with a milder bar. In replays of typed text about 1 in 8 wrong
