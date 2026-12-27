@@ -90,12 +90,46 @@ enum SpellerSelfTest {
         fake.raising = []
         t += Speller.firstPause
         check(speller.lookUp("recieve")?.guesses == ["receive"] && speller.lookUp("recieve")?.known == false, "and the guesses come once it answers")
-        let asked = Speller().lookUp("adress")
+
+        // A timeout that doesn't raise: the answer comes late and says nothing is wrong.
+        for call in ["check", "correction", "guesses"] {
+            speller = Speller(checker: fake, now: { t })
+            fake.stalling = [call]
+            check(speller.lookUp("recieve") == nil, "a stalled \(call) is no answer to the core")
+            fake.stalling = []
+            let calls = fake.calls
+            check(speller.lookUp("recieve") == nil && fake.calls == calls, "and the checker is left alone")
+            t += Speller.firstPause
+            check(speller.lookUp("recieve")?.known == false && speller.lookUp("recieve")?.guesses == ["receive"], "and nothing was remembered")
+        }
+        speller = Speller(checker: fake, now: { t })
+        fake.stalling = ["check"]
+        check(annotated(speller, "zqxj").spellFragment.isEmpty, "a stalled check leaves the fragment unchecked")
+        t += Speller.firstPause
+        check(annotated(speller, "recieve ").spellCorrection.isEmpty, "and the word without autocorrect")
+        fake.stalling = []
+        t += Speller.firstPause * 2
+        check(annotated(speller, "zqxj").spellFragment == "typo", "the fragment is judged once it answers")
+        check(annotated(speller, "recieve ").spellCorrection == "receive", "and the word corrected")
+
+        // The spell server can stall for real (starting up on a busy Mac), so ask a few times:
+        // no answer is fine, a wrong one isn't.
+        func answered<T>(_ ask: () -> T?) -> T? {
+            for _ in 0..<5 {
+                if let answer = ask() { return answer }
+                Thread.sleep(forTimeInterval: 1)
+            }
+            return nil
+        }
+        let asked = answered { Speller().lookUp("adress") }
         check(asked?.known == false && asked?.guesses.contains("address") == true, "the real checker's guesses hold the word meant")
 
         // The real checker. Verdicts depend on this Mac's language, so only that there is one.
-        let real = annotated(Speller(), "the")
-        check(!real.spellFragment.isEmpty, "the real checker answers through the guard (\(real.spellFragment))")
+        let real = answered { () -> String? in
+            let v = annotated(Speller(), "the").spellFragment
+            return v.isEmpty ? nil : v
+        }
+        check(real != nil, "the real checker answers through the guard (\(real ?? "no answer"))")
         print(ok ? "speller selftest passed" : "speller selftest FAILED")
         return ok
     }

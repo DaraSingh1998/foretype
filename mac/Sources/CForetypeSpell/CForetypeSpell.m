@@ -87,16 +87,21 @@ static NSError *FTSpellError(id thrown) {
 - (instancetype)init {
     if ((self = [super init])) {
         _raising = [NSSet set];
+        _stalling = [NSSet set];
         _fix = @"";
     }
     return self;
 }
 
-- (void)reached:(NSString *)call {
+/// YES when the call is to answer as a timed-out one does.
+- (BOOL)reached:(NSString *)call {
     _calls += 1;
     if ([_raising containsObject:call]) {
         [NSException raise:@"NSXPCSpellServerTimeoutException" format:@"stand-in for %@", call];
     }
+    BOOL stalls = [_stalling containsObject:call];
+    if (stalls) [NSThread sleepForTimeInterval:0.5];
+    return stalls;
 }
 
 - (NSString *)language {
@@ -110,8 +115,8 @@ static NSError *FTSpellError(id thrown) {
                             wrap:(BOOL)wrap
           inSpellDocumentWithTag:(NSInteger)tag
                        wordCount:(NSInteger *)wordCount {
-    [self reached:@"check"];
-    return _misspells ? NSMakeRange(0, string.length) : NSMakeRange(NSNotFound, 0);
+    BOOL stalled = [self reached:@"check"];
+    return _misspells && !stalled ? NSMakeRange(0, string.length) : NSMakeRange(NSNotFound, 0);
 }
 
 - (NSArray<NSString *> *)completionsForPartialWordRange:(NSRange)range
@@ -126,16 +131,15 @@ static NSError *FTSpellError(id thrown) {
                             inString:(NSString *)string
                             language:(NSString *)language
                   inSpellDocumentWithTag:(NSInteger)tag {
-    [self reached:@"correction"];
-    return _fix;
+    return [self reached:@"correction"] ? nil : _fix;
 }
 
 - (NSArray<NSString *> *)guessesForWordRange:(NSRange)range
                                     inString:(NSString *)string
                                     language:(NSString *)language
                       inSpellDocumentWithTag:(NSInteger)tag {
-    [self reached:@"guesses"];
-    return _fix.length ? @[_fix] : @[];
+    BOOL stalled = [self reached:@"guesses"];
+    return _fix.length && !stalled ? @[_fix] : @[];
 }
 
 @end
